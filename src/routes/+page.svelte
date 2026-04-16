@@ -6,8 +6,8 @@
   onMount(() => {
     let dispose = () => {};
 
-    void import("$lib/cnJetScene").then(async ({ mountCnJetScene }) => {
-      dispose = await mountCnJetScene(sceneHost);
+    void import("$lib/jet-scene").then(async ({ mountJetScene }) => {
+      dispose = await mountJetScene(sceneHost);
     });
 
     return () => {

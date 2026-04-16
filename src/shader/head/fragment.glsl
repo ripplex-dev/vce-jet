@@ -59,6 +59,5 @@ void main()
     // 计算火焰强度
     float flameIntensity = max(0.0, (noiseValue - 0.1) * (maskValue - 0.5));
 
-    // 背景黑色，火焰为深蓝色
-    gl_FragColor = vec4(darkBlue.rgb * flameIntensity, 1.0);
+    gl_FragColor = vec4(darkBlue.rgb * flameIntensity, flameIntensity);
 }
