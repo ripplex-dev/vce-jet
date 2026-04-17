@@ -21,69 +21,113 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
 
   const defaults = value as Record<string, unknown>;
   const externalAir = defaults.externalAir as Record<string, unknown> | undefined;
+  const windAir = defaults.windAir as Record<string, unknown> | undefined;
+  const tailAir = defaults.tailAir as Record<string, unknown> | undefined;
   const pageBackground = defaults.pageBackground as Record<string, unknown> | undefined;
   const windLines = defaults.windLines;
 
-  if (!externalAir || !pageBackground || !Array.isArray(windLines)) return false;
+  if (!externalAir || !windAir || !tailAir || !pageBackground || !Array.isArray(windLines)) return false;
 
   return (
-    isFiniteNumber(externalAir.length) &&
     isColorString(externalAir.color) &&
-    isFiniteNumber(externalAir.height) &&
     isFiniteNumber(externalAir.opacity) &&
-    isFiniteNumber(externalAir.shaftBoundary) &&
+    isFiniteNumber(externalAir.intensityGain) &&
+    isFiniteNumber(externalAir.density) &&
+    isFiniteNumber(externalAir.splitStart) &&
+    isFiniteNumber(externalAir.splitHeight) &&
+    isFiniteNumber(externalAir.height) &&
+    isFiniteNumber(externalAir.length) &&
+    isFiniteNumber(externalAir.intakeLength) &&
+    isColorString(windAir.color) &&
+    isFiniteNumber(windAir.opacity) &&
+    isFiniteNumber(windAir.intensityGain) &&
+    isFiniteNumber(windAir.density) &&
+    isFiniteNumber(windAir.height) &&
+    isFiniteNumber(windAir.length) &&
+    isFiniteNumber(windAir.intakeLength) &&
+    isFiniteNumber(tailAir.height) &&
+    isFiniteNumber(tailAir.length) &&
+    isFiniteNumber(tailAir.forkLength) &&
     isColorString(pageBackground.color) &&
     windLines.every((line) => {
       if (!line || typeof line !== "object") return false;
       const item = line as Record<string, unknown>;
-      return (
-        typeof item.file === "string" &&
-        isColorString(item.color) &&
-        isFiniteNumber(item.speed)
-      );
+      return typeof item.file === "string";
     })
   );
 };
 
 const formatDefaultsModule = (defaults: SceneGuiDefaults): string => {
   const externalAir = defaults.externalAir;
+  const windAir = defaults.windAir;
+  const tailAir = defaults.tailAir;
   const pageBackground = defaults.pageBackground;
   const windLines = defaults.windLines
-    .map(
-      (line) =>
-        `    { file: ${JSON.stringify(line.file)}, color: ${JSON.stringify(
-          normalizeColor(line.color)
-        )}, speed: ${line.speed} },`
-    )
+    .map((line) => `    { file: ${JSON.stringify(line.file)} },`)
     .join("\n");
 
   return `import type { ExternalAirParams } from "./HeadAirflow";
+import type { TailAirParams } from "./TailAirflow";
 
 export type PageBackgroundParams = {
   color: string;
 };
 
+export type WindAirParams = {
+  color: string;
+  opacity: number;
+  intensityGain: number;
+  density: number;
+  height: number;
+  length: number;
+  intakeLength: number;
+};
+
 export type SceneGuiWindLineDefault = {
   file: string;
-  color: string;
-  speed: number;
 };
 
 export type SceneGuiDefaults = {
   externalAir: ExternalAirParams;
+  windAir: WindAirParams;
+  tailAir: TailAirParams;
   pageBackground: PageBackgroundParams;
   windLines: SceneGuiWindLineDefault[];
 };
 
 export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
   // 头部外部空气默认参数：
-  // 控制进气口两侧空气层的长度、颜色、高度、透明度和轴向分界点。
+  // 头部气流与尾喷流使用同一套着色逻辑，仅区分颜色与透明度。
   externalAir: {
-    length: ${externalAir.length},
     color: ${JSON.stringify(normalizeColor(externalAir.color))},
-    height: ${externalAir.height},
     opacity: ${externalAir.opacity},
-    shaftBoundary: ${externalAir.shaftBoundary},
+    intensityGain: ${externalAir.intensityGain},
+    density: ${externalAir.density},
+    splitStart: ${externalAir.splitStart},
+    splitHeight: ${externalAir.splitHeight},
+    height: ${externalAir.height},
+    length: ${externalAir.length},
+    intakeLength: ${externalAir.intakeLength},
+  },
+
+  // 中部风线参数：
+  // 与头部气流分开控制，不包含分流配置。
+  windAir: {
+    color: ${JSON.stringify(normalizeColor(windAir.color))},
+    opacity: ${windAir.opacity},
+    intensityGain: ${windAir.intensityGain},
+    density: ${windAir.density},
+    height: ${windAir.height},
+    length: ${windAir.length},
+    intakeLength: ${windAir.intakeLength},
+  },
+
+  // 尾焰参数：
+  // 控制喷口截面、整体长度与前段分叉过渡区。
+  tailAir: {
+    height: ${tailAir.height},
+    length: ${tailAir.length},
+    forkLength: ${tailAir.forkLength},
   },
 
   // 页面背景默认参数：
@@ -93,7 +137,7 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
   },
 
   // 中部风线默认参数：
-  // 每项分别描述曲线来源、风线颜色和流动速度。
+  // 每项分别描述曲线来源。
   windLines: [
 ${windLines}
   ],

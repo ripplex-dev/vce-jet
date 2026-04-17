@@ -1,23 +1,28 @@
 import * as THREE from "three";
 import vertexShader from "../../shader/head/vertex.glsl?raw";
-import fragmentShader from "../../shader/head/fragment_blue.glsl?raw";
+import fragmentShader from "../../shader/head/airflow.glsl?raw";
 
 export type ExternalAirParams = {
-  length: number;
   color: string;
-  height: number;
   opacity: number;
-  shaftBoundary: number;
+  intensityGain: number;
+  density: number;
+  splitStart: number;
+  splitHeight: number;
+  height: number;
+  length: number;
+  intakeLength: number;
 };
 
 export class HeadAirflow {
   public mesh: THREE.Mesh;
   public material: THREE.ShaderMaterial;
 
-  private toExternalAirLengthUniform = (value: number) => 1.1 - value;
-
   constructor(viewport: { width: number; height: number }, params: ExternalAirParams) {
-    const geometry = new THREE.PlaneGeometry(20, 20, 32, 32);
+    const airflowCrossSection = 28;
+    const airflowPlaneLength = 46;
+    const airflowLogicalLength = 32;
+    const geometry = new THREE.PlaneGeometry(airflowCrossSection, airflowPlaneLength, 48, 48);
     this.material = new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       transparent: true,
@@ -28,16 +33,22 @@ export class HeadAirflow {
       uniforms: {
         iResolution: { value: new THREE.Vector3(viewport.width, viewport.height, 1.0) },
         iTime: { value: 0.0 },
-        externalAirColor: { value: new THREE.Color(params.color) },
-        externalAirLength: { value: this.toExternalAirLengthUniform(params.length) },
-        externalAirHeight: { value: params.height },
-        externalAirOpacity: { value: params.opacity },
-        shaftBoundary: { value: params.shaftBoundary },
+        airflowColor: { value: new THREE.Color(params.color) },
+        airflowOpacity: { value: params.opacity },
+        airflowGain: { value: params.intensityGain },
+        airflowDensity: { value: params.density },
+        airflowSplitStart: { value: params.splitStart },
+        airflowSplitHeight: { value: params.splitHeight },
+        airflowHeight: { value: params.height },
+        airflowLength: { value: params.length },
+        airflowIntakeLength: { value: params.intakeLength },
+        airflowActiveEnd: { value: airflowLogicalLength / airflowPlaneLength },
       },
     });
 
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.rotation.z = -Math.PI / 2;
+    this.mesh.position.x = -3;
   }
 
   updateResolution(width: number, height: number) {
@@ -49,23 +60,39 @@ export class HeadAirflow {
   }
 
   updateColor(value: string) {
-    this.material.uniforms.externalAirColor.value.set(value);
-  }
-
-  updateLength(value: number) {
-    this.material.uniforms.externalAirLength.value = this.toExternalAirLengthUniform(value);
-  }
-
-  updateHeight(value: number) {
-    this.material.uniforms.externalAirHeight.value = value;
+    this.material.uniforms.airflowColor.value.set(value);
   }
 
   updateOpacity(value: number) {
-    this.material.uniforms.externalAirOpacity.value = value;
+    this.material.uniforms.airflowOpacity.value = value;
   }
 
-  updateShaftBoundary(value: number) {
-    this.material.uniforms.shaftBoundary.value = value;
+  updateIntensityGain(value: number) {
+    this.material.uniforms.airflowGain.value = value;
+  }
+
+  updateDensity(value: number) {
+    this.material.uniforms.airflowDensity.value = value;
+  }
+
+  updateSplitStart(value: number) {
+    this.material.uniforms.airflowSplitStart.value = value;
+  }
+
+  updateSplitHeight(value: number) {
+    this.material.uniforms.airflowSplitHeight.value = value;
+  }
+
+  updateHeight(value: number) {
+    this.material.uniforms.airflowHeight.value = value;
+  }
+
+  updateLength(value: number) {
+    this.material.uniforms.airflowLength.value = value;
+  }
+
+  updateIntakeLength(value: number) {
+    this.material.uniforms.airflowIntakeLength.value = value;
   }
 
   dispose() {

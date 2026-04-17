@@ -2,26 +2,20 @@ import * as THREE from "three";
 import Tools from "../../tools/tool";
 import WindMesh from "../../utils/WindMesh";
 import type { WindLineDefaults } from "./SceneGUI";
+import type { WindAirParams } from "./SceneGUI.defaults";
 
 type CurvePoint = { x: number; y: number; z: number };
 type CurveFile = { points: CurvePoint[] };
 
-export type WindLineConfig = {
-  name: string;
-  color: string;
-  speed: number;
-};
-
 export class MiddleWindLines {
   public windMesh: WindMesh | null = null;
-  public lineConfigs: WindLineConfig[] = [];
+  public files: string[];
 
-  constructor(private defaults: WindLineDefaults) {
-    this.lineConfigs = defaults.files.map((file, index) => ({
-      name: file,
-      color: `#${defaults.colors[index].getHexString()}`,
-      speed: defaults.speeds[index],
-    }));
+  constructor(
+    private defaults: WindLineDefaults,
+    private windAirParams: WindAirParams,
+  ) {
+    this.files = [...defaults.files];
   }
 
   private async loadCurveFromJson(fileName: string): Promise<THREE.CatmullRomCurve3 | null> {
@@ -51,19 +45,38 @@ export class MiddleWindLines {
     this.windMesh = new WindMesh(curves, {
       radius: 0.18,
       radialSegments: 16,
-      colors: this.defaults.colors,
-      speeds: this.defaults.speeds,
+      windAirParams: this.windAirParams,
     });
     this.windMesh.group.position.z += 2;
     scene.add(this.windMesh.group);
   }
 
-  updateLineColor(index: number, color: THREE.Color) {
-    this.windMesh?.updateLineColor(index, color);
+  updateColor(value: string) {
+    this.windMesh?.updateColor(value);
   }
 
-  updateLineSpeed(index: number, speed: number) {
-    this.windMesh?.updateLineSpeed(index, speed);
+  updateOpacity(value: number) {
+    this.windMesh?.updateOpacity(value);
+  }
+
+  updateIntensityGain(value: number) {
+    this.windMesh?.updateIntensityGain(value);
+  }
+
+  updateDensity(value: number) {
+    this.windMesh?.updateDensity(value);
+  }
+
+  updateHeight(value: number) {
+    this.windMesh?.updateHeight(value);
+  }
+
+  updateLength(value: number) {
+    this.windMesh?.updateLength(value);
+  }
+
+  updateIntakeLength(value: number) {
+    this.windMesh?.updateIntakeLength(value);
   }
 
   update() {
