@@ -27,6 +27,7 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     splitHeight: 0.05,
     height: 1.33,
     length: 0.72,
+    intakeLength: 0.26,
   },
 
   // 页面背景默认参数：

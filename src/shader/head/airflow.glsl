@@ -8,6 +8,7 @@ uniform float airflowSplitStart;
 uniform float airflowSplitHeight;
 uniform float airflowHeight;
 uniform float airflowLength;
+uniform float airflowIntakeLength;
 uniform float airflowActiveEnd;
 varying vec2 vUv;
 
@@ -56,25 +57,37 @@ float noise(vec2 uv)
 void main()
 {
     vec2 uv = vUv;
+    float intakeLength = airflowIntakeLength;
+    float coreY = max(0.0, uv.y - intakeLength);
     float activeEnd = airflowActiveEnd * airflowLength;
-    float flowX = clamp(uv.y / max(activeEnd, 0.001), 0.0, 1.0);
-    vec2 nuv3 = vec2(uv.x * 8., uv.y - iTime * 0.7);
+    float flowX = clamp(coreY / max(activeEnd, 0.001), 0.0, 1.0);
+    vec2 nuv3 = vec2(uv.x * 8., coreY - iTime * 0.7);
 
     float noiseValue = noise(nuv3);
     float maskValue = min(mask(uv, .15, airflowHeight), 1.45);
     float airflowIntensity = max(0.0, (noiseValue - 0.1) * (maskValue - 0.5));
 
     // 在中后段逐渐把中心挖空，让头部气流从单股分为上下两股。
-    float splitProgress = smoothstep(airflowSplitStart, airflowSplitStart + 0.22, flowX);
+    float splitSpan = intakeLength + activeEnd;
+    float splitStartPos = airflowSplitStart * splitSpan;
+    float splitWidth = 0.22 * activeEnd;
+    float splitProgress = smoothstep(splitStartPos - splitWidth, splitStartPos, uv.y);
     float gapHalfWidth = mix(0.0, airflowSplitHeight, splitProgress);
     float gapSoftness = mix(0.018, 0.045, splitProgress);
     float centerDistance = abs(uv.x - 0.5);
     float splitMask = smoothstep(gapHalfWidth - gapSoftness, gapHalfWidth + gapSoftness, centerDistance);
     airflowIntensity *= mix(1.0, splitMask, splitProgress);
 
+    float intakeFeather = intakeLength;
+    float intakeWarp = (noise(vec2(uv.x * 3.0 + 17.0, uv.y * 1.6 - iTime * 0.1)) - 0.5) * 0.03;
+    float intakeEnvelope = smoothstep(-0.02, intakeFeather, uv.y + intakeWarp);
+    intakeEnvelope = intakeEnvelope * intakeEnvelope * (3.0 - 2.0 * intakeEnvelope);
+    intakeEnvelope = pow(intakeEnvelope, 0.7);
+    airflowIntensity *= intakeEnvelope;
+
     float tailFeather = 0.36;
     float tailWarp = (noise(vec2(uv.x * 3.5, uv.y * 2.0 - iTime * 0.15)) - 0.5) * 0.05;
-    float tailT = smoothstep(max(0.0, activeEnd - tailFeather), activeEnd + 0.02, uv.y + tailWarp);
+    float tailT = smoothstep(max(0.0, activeEnd - tailFeather), activeEnd + 0.02, coreY + tailWarp);
     float tailEnvelope = 1.0 - tailT;
     tailEnvelope = tailEnvelope * tailEnvelope * (3.0 - 2.0 * tailEnvelope);
     airflowIntensity *= tailEnvelope;

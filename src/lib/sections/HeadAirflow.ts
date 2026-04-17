@@ -10,6 +10,7 @@ export type ExternalAirParams = {
   splitHeight: number;
   height: number;
   length: number;
+  intakeLength: number;
 };
 
 export class HeadAirflow {
@@ -18,7 +19,7 @@ export class HeadAirflow {
 
   constructor(viewport: { width: number; height: number }, params: ExternalAirParams) {
     const airflowCrossSection = 28;
-    const airflowPlaneLength = 40;
+    const airflowPlaneLength = 46;
     const airflowLogicalLength = 32;
     const geometry = new THREE.PlaneGeometry(airflowCrossSection, airflowPlaneLength, 48, 48);
     this.material = new THREE.ShaderMaterial({
@@ -38,12 +39,14 @@ export class HeadAirflow {
         airflowSplitHeight: { value: params.splitHeight },
         airflowHeight: { value: params.height },
         airflowLength: { value: params.length },
+        airflowIntakeLength: { value: params.intakeLength },
         airflowActiveEnd: { value: airflowLogicalLength / airflowPlaneLength },
       },
     });
 
     this.mesh = new THREE.Mesh(geometry, this.material);
     this.mesh.rotation.z = -Math.PI / 2;
+    this.mesh.position.x = -3;
   }
 
   updateResolution(width: number, height: number) {
@@ -80,6 +83,10 @@ export class HeadAirflow {
 
   updateLength(value: number) {
     this.material.uniforms.airflowLength.value = value;
+  }
+
+  updateIntakeLength(value: number) {
+    this.material.uniforms.airflowIntakeLength.value = value;
   }
 
   dispose() {

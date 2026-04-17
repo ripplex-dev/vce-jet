@@ -34,6 +34,7 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
     isFiniteNumber(externalAir.splitHeight) &&
     isFiniteNumber(externalAir.height) &&
     isFiniteNumber(externalAir.length) &&
+    isFiniteNumber(externalAir.intakeLength) &&
     isColorString(pageBackground.color) &&
     windLines.every((line) => {
       if (!line || typeof line !== "object") return false;
@@ -88,6 +89,7 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     splitHeight: ${externalAir.splitHeight},
     height: ${externalAir.height},
     length: ${externalAir.length},
+    intakeLength: ${externalAir.intakeLength},
   },
 
   // 页面背景默认参数：

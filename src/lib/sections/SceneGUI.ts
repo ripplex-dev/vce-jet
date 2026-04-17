@@ -87,6 +87,11 @@ export class SceneGUI {
       .onChange((v: number) => this.headAirflow.updateLength(v));
 
     this.gui
+      .add(this.externalAirParams, "intakeLength", 0.05, 0.6, 0.01)
+      .name("外部空气 / 左侧渐隐长度")
+      .onChange((v: number) => this.headAirflow.updateIntakeLength(v));
+
+    this.gui
       .add(this.guiActions, "saveDefaultsToCode")
       .name("同步 / 保存当前配置到代码");
 
