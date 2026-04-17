@@ -27,11 +27,13 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
   if (!externalAir || !pageBackground || !Array.isArray(windLines)) return false;
 
   return (
-    isFiniteNumber(externalAir.length) &&
     isColorString(externalAir.color) &&
-    isFiniteNumber(externalAir.height) &&
     isFiniteNumber(externalAir.opacity) &&
-    isFiniteNumber(externalAir.shaftBoundary) &&
+    isFiniteNumber(externalAir.intensityGain) &&
+    isFiniteNumber(externalAir.splitStart) &&
+    isFiniteNumber(externalAir.splitHeight) &&
+    isFiniteNumber(externalAir.height) &&
+    isFiniteNumber(externalAir.length) &&
     isColorString(pageBackground.color) &&
     windLines.every((line) => {
       if (!line || typeof line !== "object") return false;
@@ -77,13 +79,15 @@ export type SceneGuiDefaults = {
 
 export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
   // 头部外部空气默认参数：
-  // 控制进气口两侧空气层的长度、颜色、高度、透明度和轴向分界点。
+  // 头部气流与尾喷流使用同一套着色逻辑，仅区分颜色与透明度。
   externalAir: {
-    length: ${externalAir.length},
     color: ${JSON.stringify(normalizeColor(externalAir.color))},
-    height: ${externalAir.height},
     opacity: ${externalAir.opacity},
-    shaftBoundary: ${externalAir.shaftBoundary},
+    intensityGain: ${externalAir.intensityGain},
+    splitStart: ${externalAir.splitStart},
+    splitHeight: ${externalAir.splitHeight},
+    height: ${externalAir.height},
+    length: ${externalAir.length},
   },
 
   // 页面背景默认参数：

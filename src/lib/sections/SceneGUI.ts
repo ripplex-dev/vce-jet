@@ -52,19 +52,9 @@ export class SceneGUI {
 
     // ── 头部气流参数 ──────────────────────────────────────
     this.gui
-      .add(this.externalAirParams, "length", 0.2, 0.9, 0.01)
-      .name("外部空气 / 左右长度")
-      .onChange((v: number) => this.headAirflow.updateLength(v));
-
-    this.gui
       .addColor(this.externalAirParams, "color")
       .name("外部空气 / 颜色")
       .onChange((v: string) => this.headAirflow.updateColor(v));
-
-    this.gui
-      .add(this.externalAirParams, "height", 0.5, 2.0, 0.01)
-      .name("外部空气 / 上下高度")
-      .onChange((v: number) => this.headAirflow.updateHeight(v));
 
     this.gui
       .add(this.externalAirParams, "opacity", 0.2, 1.5, 0.01)
@@ -72,9 +62,29 @@ export class SceneGUI {
       .onChange((v: number) => this.headAirflow.updateOpacity(v));
 
     this.gui
-      .add(this.externalAirParams, "shaftBoundary", 0.05, 0.5, 0.01)
-      .name("外部空气 / 轴分界点")
-      .onChange((v: number) => this.headAirflow.updateShaftBoundary(v));
+      .add(this.externalAirParams, "intensityGain", 0.5, 2.0, 0.01)
+      .name("外部空气 / 亮度增益")
+      .onChange((v: number) => this.headAirflow.updateIntensityGain(v));
+
+    this.gui
+      .add(this.externalAirParams, "splitStart", 0.0, 0.55, 0.01)
+      .name("外部空气 / 分流起点")
+      .onChange((v: number) => this.headAirflow.updateSplitStart(v));
+
+    this.gui
+      .add(this.externalAirParams, "splitHeight", 0.04, 0.2, 0.005)
+      .name("外部空气 / 张开高度")
+      .onChange((v: number) => this.headAirflow.updateSplitHeight(v));
+
+    this.gui
+      .add(this.externalAirParams, "height", 0.5, 2.0, 0.01)
+      .name("外部空气 / 上下高度")
+      .onChange((v: number) => this.headAirflow.updateHeight(v));
+
+    this.gui
+      .add(this.externalAirParams, "length", 0.1, 1.0, 0.01)
+      .name("外部空气 / 左右长度")
+      .onChange((v: number) => this.headAirflow.updateLength(v));
 
     this.gui
       .add(this.guiActions, "saveDefaultsToCode")

@@ -18,13 +18,15 @@ export type SceneGuiDefaults = {
 
 export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
   // 头部外部空气默认参数：
-  // 控制进气口两侧空气层的长度、颜色、高度、透明度和轴向分界点。
+  // 头部气流与尾喷流使用同一套着色逻辑，仅区分颜色与透明度。
   externalAir: {
-    length: 0.58,
     color: "#b1b3be",
-    height: 1,
     opacity: 0.92,
-    shaftBoundary: 0.18,
+    intensityGain: 2,
+    splitStart: 0.06,
+    splitHeight: 0.05,
+    height: 1.33,
+    length: 0.72,
   },
 
   // 页面背景默认参数：

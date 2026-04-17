@@ -1,6 +1,8 @@
 
 uniform vec3 iResolution;
 uniform float iTime;
+uniform vec3 airflowColor;
+uniform float airflowOpacity;
 varying vec2 vUv;
 
 float mask(vec2 uv, float r)
@@ -18,12 +20,12 @@ float mask(vec2 uv, float r)
 
 float random(vec2 uv)
 {
- 	return fract(sin(dot(vec2(100., 213.), uv)) * 3141.);
+    return fract(sin(dot(vec2(100., 213.), uv)) * 3141.);
 }
 
 float value_noise(vec2 uv)
 {
- 	vec2 i = floor(uv);
+    vec2 i = floor(uv);
     vec2 f = fract(uv);
 
     f = f * f * (3. - 2. * f);
@@ -31,7 +33,7 @@ float value_noise(vec2 uv)
     float b = mix(random(i), random(i + vec2(1., 0.)), f.x);
     float t = mix(random(i + vec2(0., 1.)), random(i + vec2(1.)), f.x);
 
-    return mix(b,t,f.y);
+    return mix(b, t, f.y);
 }
 
 float noise(vec2 uv)
@@ -48,16 +50,11 @@ float noise(vec2 uv)
 void main()
 {
     vec2 uv = vUv;
-
     vec2 nuv3 = vec2(uv.x * 8., uv.y - iTime * 0.7);
 
-    // 深蓝色火焰
-    vec4 darkBlue = vec4(0.6, 0.1, 0.0, 1.0);
     float noiseValue = noise(nuv3);
     float maskValue = mask(uv, .15);
+    float airflowIntensity = max(0.0, (noiseValue - 0.1) * (maskValue - 0.5));
 
-    // 计算火焰强度
-    float flameIntensity = max(0.0, (noiseValue - 0.1) * (maskValue - 0.5));
-
-    gl_FragColor = vec4(darkBlue.rgb * flameIntensity, flameIntensity);
+    gl_FragColor = vec4(airflowColor * airflowIntensity, airflowIntensity * airflowOpacity);
 }

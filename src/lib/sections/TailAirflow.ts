@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import vertexShader from "../../shader/head/vertex.glsl?raw";
-import fragmentShader from "../../shader/head/fragment.glsl?raw";
+import fragmentShader from "../../shader/tail/airflow.glsl?raw";
 
 export class TailAirflow {
   public mesh: THREE.Mesh;
@@ -18,6 +18,8 @@ export class TailAirflow {
       uniforms: {
         iResolution: { value: new THREE.Vector3(viewport.width, viewport.height, 1.0) },
         iTime: { value: 0.0 },
+        airflowColor: { value: new THREE.Color(0.6, 0.1, 0.0) },
+        airflowOpacity: { value: 1.0 },
       },
     });
 

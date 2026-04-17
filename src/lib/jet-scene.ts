@@ -20,12 +20,11 @@ export async function mountJetScene(container: HTMLElement): Promise<() => void>
     Math.tan(THREE.MathUtils.degToRad(75 / 2));
 
   const camera = new THREE.OrthographicCamera(0, 0, 0, 0, 0.1, 1000);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const controls = new OrbitControls(camera, renderer.domElement);
   const clock = new THREE.Clock();
   let animationFrame = 0;
   const pageBackgroundParams: PageBackgroundParams = SceneGUI.createDefaultPageBackgroundParams();
-  renderer.setClearColor(new THREE.Color(pageBackgroundParams.color), 1);
   const previousBackgroundColors = {
     html: document.documentElement.style.backgroundColor,
     body: document.body.style.backgroundColor,
@@ -43,7 +42,6 @@ export async function mountJetScene(container: HTMLElement): Promise<() => void>
     document.body.style.backgroundColor = value;
     container.style.backgroundColor = value;
     container.parentElement?.style.setProperty("background-color", value);
-    renderer.setClearColor(new THREE.Color(value), 1);
   };
 
   const updateCameraProjection = () => {
