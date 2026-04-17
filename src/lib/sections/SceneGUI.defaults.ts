@@ -1,4 +1,5 @@
 import type { ExternalAirParams } from "./HeadAirflow";
+import type { TailAirParams } from "./TailAirflow";
 
 export type PageBackgroundParams = {
   color: string;
@@ -21,6 +22,7 @@ export type SceneGuiWindLineDefault = {
 export type SceneGuiDefaults = {
   externalAir: ExternalAirParams;
   windAir: WindAirParams;
+  tailAir: TailAirParams;
   pageBackground: PageBackgroundParams;
   windLines: SceneGuiWindLineDefault[];
 };
@@ -50,6 +52,13 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     height: 1.33,
     length: 0.72,
     intakeLength: 0.26,
+  },
+
+  // 尾部气流参数：
+  // 控制尾喷流上下截面与左右长度比例。
+  tailAir: {
+    height: 3.42,
+    length: 2.5,
   },
 
   // 页面背景默认参数：

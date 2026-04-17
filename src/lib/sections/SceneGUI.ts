@@ -2,6 +2,7 @@ import { GUI } from "lil-gui";
 import type { HeadAirflow } from "./HeadAirflow";
 import type { ExternalAirParams } from "./HeadAirflow";
 import type { MiddleWindLines } from "./MiddleWindLines";
+import type { TailAirflow, TailAirParams } from "./TailAirflow";
 import { SCENE_GUI_DEFAULTS, type PageBackgroundParams, type SceneGuiDefaults, type WindAirParams } from "./SceneGUI.defaults";
 
 export type WindLineDefaults = {
@@ -30,6 +31,10 @@ export class SceneGUI {
     return { ...SCENE_GUI_DEFAULTS.windAir };
   }
 
+  static createDefaultTailAirParams(): TailAirParams {
+    return { ...SCENE_GUI_DEFAULTS.tailAir };
+  }
+
   static createDefaultWindLineDefaults(): WindLineDefaults {
     return {
       files: SCENE_GUI_DEFAULTS.windLines.map((line) => line.file),
@@ -39,8 +44,10 @@ export class SceneGUI {
   constructor(
     private headAirflow: HeadAirflow,
     private middleWindLines: MiddleWindLines,
+    private tailAirflow: TailAirflow,
     private externalAirParams: ExternalAirParams,
     private windAirParams: WindAirParams,
+    private tailAirParams: TailAirParams,
     private pageBackgroundParams: PageBackgroundParams,
     private onPageBackgroundChange: (value: string) => void,
   ) {}
@@ -138,6 +145,20 @@ export class SceneGUI {
 
     windFolder.open();
 
+    const tailFolder = this.gui.addFolder("尾部气流");
+
+    tailFolder
+      .add(this.tailAirParams, "height", 1, 5, 0.01)
+      .name("上下直径 / 高度")
+      .onChange((v: number) => this.tailAirflow.updateHeight(v));
+
+    tailFolder
+      .add(this.tailAirParams, "length", 0.4, 2.5, 0.01)
+      .name("左右长度")
+      .onChange((v: number) => this.tailAirflow.updateLength(v));
+
+    tailFolder.open();
+
     this.gui
       .add(this.guiActions, "saveDefaultsToCode")
       .name("同步 / 保存当前配置到代码");
@@ -159,6 +180,9 @@ export class SceneGUI {
       windAir: {
         ...this.windAirParams,
         color: this.normalizeColor(this.windAirParams.color),
+      },
+      tailAir: {
+        ...this.tailAirParams,
       },
       pageBackground: {
         color: this.normalizeColor(this.pageBackgroundParams.color),

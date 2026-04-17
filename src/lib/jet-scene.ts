@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { HeadAirflow, type ExternalAirParams } from "./sections/HeadAirflow";
 import { MiddleWindLines } from "./sections/MiddleWindLines";
-import { TailAirflow } from "./sections/TailAirflow";
+import { TailAirflow, type TailAirParams } from "./sections/TailAirflow";
 import type { WindAirParams } from "./sections/SceneGUI.defaults";
 import { SceneGUI, type PageBackgroundParams } from "./sections/SceneGUI";
 
@@ -84,6 +84,7 @@ export async function mountJetScene(container: HTMLElement): Promise<() => void>
   // ── GUI 参数 ──────────────────────────────────────────
   const externalAirParams: ExternalAirParams = SceneGUI.createDefaultExternalAirParams();
   const windAirParams: WindAirParams = SceneGUI.createDefaultWindAirParams();
+  const tailAirParams: TailAirParams = SceneGUI.createDefaultTailAirParams();
 
   // ── 第一部分：头部气流 (进气口蓝色气流) ──────────────────
   const viewport = getViewport();
@@ -97,15 +98,17 @@ export async function mountJetScene(container: HTMLElement): Promise<() => void>
   );
 
   // ── 第三部分：尾部气流 (尾喷口火焰) ─────────────────────
-  const tailAirflow = new TailAirflow(viewport);
+  const tailAirflow = new TailAirflow(viewport, tailAirParams);
   scene.add(tailAirflow.mesh);
 
   // ── GUI 控制面板 ──────────────────────────────────────
   const sceneGUI = new SceneGUI(
     headAirflow,
     middleWindLines,
+    tailAirflow,
     externalAirParams,
     windAirParams,
+    tailAirParams,
     pageBackgroundParams,
     applyPageBackgroundColor,
   );
@@ -117,6 +120,7 @@ export async function mountJetScene(container: HTMLElement): Promise<() => void>
     renderer.setSize(v.width, v.height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     headAirflow.updateResolution(v.width, v.height);
+    tailAirflow.updateResolution(v.width, v.height);
   };
 
   const animate = () => {

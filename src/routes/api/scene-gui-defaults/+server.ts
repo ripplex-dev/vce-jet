@@ -22,10 +22,11 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
   const defaults = value as Record<string, unknown>;
   const externalAir = defaults.externalAir as Record<string, unknown> | undefined;
   const windAir = defaults.windAir as Record<string, unknown> | undefined;
+  const tailAir = defaults.tailAir as Record<string, unknown> | undefined;
   const pageBackground = defaults.pageBackground as Record<string, unknown> | undefined;
   const windLines = defaults.windLines;
 
-  if (!externalAir || !windAir || !pageBackground || !Array.isArray(windLines)) return false;
+  if (!externalAir || !windAir || !tailAir || !pageBackground || !Array.isArray(windLines)) return false;
 
   return (
     isColorString(externalAir.color) &&
@@ -44,6 +45,8 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
     isFiniteNumber(windAir.height) &&
     isFiniteNumber(windAir.length) &&
     isFiniteNumber(windAir.intakeLength) &&
+    isFiniteNumber(tailAir.height) &&
+    isFiniteNumber(tailAir.length) &&
     isColorString(pageBackground.color) &&
     windLines.every((line) => {
       if (!line || typeof line !== "object") return false;
@@ -56,12 +59,14 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
 const formatDefaultsModule = (defaults: SceneGuiDefaults): string => {
   const externalAir = defaults.externalAir;
   const windAir = defaults.windAir;
+  const tailAir = defaults.tailAir;
   const pageBackground = defaults.pageBackground;
   const windLines = defaults.windLines
     .map((line) => `    { file: ${JSON.stringify(line.file)} },`)
     .join("\n");
 
   return `import type { ExternalAirParams } from "./HeadAirflow";
+import type { TailAirParams } from "./TailAirflow";
 
 export type PageBackgroundParams = {
   color: string;
@@ -84,6 +89,7 @@ export type SceneGuiWindLineDefault = {
 export type SceneGuiDefaults = {
   externalAir: ExternalAirParams;
   windAir: WindAirParams;
+  tailAir: TailAirParams;
   pageBackground: PageBackgroundParams;
   windLines: SceneGuiWindLineDefault[];
 };
@@ -113,6 +119,13 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     height: ${windAir.height},
     length: ${windAir.length},
     intakeLength: ${windAir.intakeLength},
+  },
+
+  // 尾部气流参数：
+  // 控制尾喷流上下截面与左右长度比例。
+  tailAir: {
+    height: ${tailAir.height},
+    length: ${tailAir.length},
   },
 
   // 页面背景默认参数：
