@@ -4,14 +4,23 @@ export type PageBackgroundParams = {
   color: string;
 };
 
+export type WindAirParams = {
+  color: string;
+  opacity: number;
+  intensityGain: number;
+  density: number;
+  height: number;
+  length: number;
+  intakeLength: number;
+};
+
 export type SceneGuiWindLineDefault = {
   file: string;
-  color: string;
-  speed: number;
 };
 
 export type SceneGuiDefaults = {
   externalAir: ExternalAirParams;
+  windAir: WindAirParams;
   pageBackground: PageBackgroundParams;
   windLines: SceneGuiWindLineDefault[];
 };
@@ -31,6 +40,18 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     intakeLength: 0.26,
   },
 
+  // 中部风线参数：
+  // 与头部气流分开控制，不包含分流配置。
+  windAir: {
+    color: "#b1b3be",
+    opacity: 0.92,
+    intensityGain: 2.86,
+    density: 1,
+    height: 1.33,
+    length: 0.72,
+    intakeLength: 0.26,
+  },
+
   // 页面背景默认参数：
   // 控制承载 three.js 画布的页面背景色。
   pageBackground: {
@@ -38,11 +59,11 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
   },
 
   // 中部风线默认参数：
-  // 每项分别描述曲线来源、风线颜色和流动速度。
+  // 每项分别描述曲线来源。
   windLines: [
-    { file: "01.json", color: "#334d99", speed: 0.5 },
-    { file: "03.json", color: "#ff0021", speed: 0.5 },
-    { file: "04.json", color: "#ff0021", speed: 0.5 },
-    { file: "06.json", color: "#334d99", speed: 0.5 },
+    { file: "01.json" },
+    { file: "03.json" },
+    { file: "04.json" },
+    { file: "06.json" },
   ],
 };

@@ -3,6 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { HeadAirflow, type ExternalAirParams } from "./sections/HeadAirflow";
 import { MiddleWindLines } from "./sections/MiddleWindLines";
 import { TailAirflow } from "./sections/TailAirflow";
+import type { WindAirParams } from "./sections/SceneGUI.defaults";
 import { SceneGUI, type PageBackgroundParams } from "./sections/SceneGUI";
 
 export async function mountJetScene(container: HTMLElement): Promise<() => void> {
@@ -82,6 +83,7 @@ export async function mountJetScene(container: HTMLElement): Promise<() => void>
 
   // ── GUI 参数 ──────────────────────────────────────────
   const externalAirParams: ExternalAirParams = SceneGUI.createDefaultExternalAirParams();
+  const windAirParams: WindAirParams = SceneGUI.createDefaultWindAirParams();
 
   // ── 第一部分：头部气流 (进气口蓝色气流) ──────────────────
   const viewport = getViewport();
@@ -89,7 +91,10 @@ export async function mountJetScene(container: HTMLElement): Promise<() => void>
   scene.add(headAirflow.mesh);
 
   // ── 第二部分：中间流线 (沿曲线的管道风线) ────────────────
-  const middleWindLines = new MiddleWindLines(SceneGUI.createDefaultWindLineDefaults());
+  const middleWindLines = new MiddleWindLines(
+    SceneGUI.createDefaultWindLineDefaults(),
+    windAirParams,
+  );
 
   // ── 第三部分：尾部气流 (尾喷口火焰) ─────────────────────
   const tailAirflow = new TailAirflow(viewport);
@@ -100,6 +105,7 @@ export async function mountJetScene(container: HTMLElement): Promise<() => void>
     headAirflow,
     middleWindLines,
     externalAirParams,
+    windAirParams,
     pageBackgroundParams,
     applyPageBackgroundColor,
   );

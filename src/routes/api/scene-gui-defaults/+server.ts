@@ -21,10 +21,11 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
 
   const defaults = value as Record<string, unknown>;
   const externalAir = defaults.externalAir as Record<string, unknown> | undefined;
+  const windAir = defaults.windAir as Record<string, unknown> | undefined;
   const pageBackground = defaults.pageBackground as Record<string, unknown> | undefined;
   const windLines = defaults.windLines;
 
-  if (!externalAir || !pageBackground || !Array.isArray(windLines)) return false;
+  if (!externalAir || !windAir || !pageBackground || !Array.isArray(windLines)) return false;
 
   return (
     isColorString(externalAir.color) &&
@@ -36,29 +37,28 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
     isFiniteNumber(externalAir.height) &&
     isFiniteNumber(externalAir.length) &&
     isFiniteNumber(externalAir.intakeLength) &&
+    isColorString(windAir.color) &&
+    isFiniteNumber(windAir.opacity) &&
+    isFiniteNumber(windAir.intensityGain) &&
+    isFiniteNumber(windAir.density) &&
+    isFiniteNumber(windAir.height) &&
+    isFiniteNumber(windAir.length) &&
+    isFiniteNumber(windAir.intakeLength) &&
     isColorString(pageBackground.color) &&
     windLines.every((line) => {
       if (!line || typeof line !== "object") return false;
       const item = line as Record<string, unknown>;
-      return (
-        typeof item.file === "string" &&
-        isColorString(item.color) &&
-        isFiniteNumber(item.speed)
-      );
+      return typeof item.file === "string";
     })
   );
 };
 
 const formatDefaultsModule = (defaults: SceneGuiDefaults): string => {
   const externalAir = defaults.externalAir;
+  const windAir = defaults.windAir;
   const pageBackground = defaults.pageBackground;
   const windLines = defaults.windLines
-    .map(
-      (line) =>
-        `    { file: ${JSON.stringify(line.file)}, color: ${JSON.stringify(
-          normalizeColor(line.color)
-        )}, speed: ${line.speed} },`
-    )
+    .map((line) => `    { file: ${JSON.stringify(line.file)} },`)
     .join("\n");
 
   return `import type { ExternalAirParams } from "./HeadAirflow";
@@ -67,14 +67,23 @@ export type PageBackgroundParams = {
   color: string;
 };
 
+export type WindAirParams = {
+  color: string;
+  opacity: number;
+  intensityGain: number;
+  density: number;
+  height: number;
+  length: number;
+  intakeLength: number;
+};
+
 export type SceneGuiWindLineDefault = {
   file: string;
-  color: string;
-  speed: number;
 };
 
 export type SceneGuiDefaults = {
   externalAir: ExternalAirParams;
+  windAir: WindAirParams;
   pageBackground: PageBackgroundParams;
   windLines: SceneGuiWindLineDefault[];
 };
@@ -94,6 +103,18 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     intakeLength: ${externalAir.intakeLength},
   },
 
+  // 中部风线参数：
+  // 与头部气流分开控制，不包含分流配置。
+  windAir: {
+    color: ${JSON.stringify(normalizeColor(windAir.color))},
+    opacity: ${windAir.opacity},
+    intensityGain: ${windAir.intensityGain},
+    density: ${windAir.density},
+    height: ${windAir.height},
+    length: ${windAir.length},
+    intakeLength: ${windAir.intakeLength},
+  },
+
   // 页面背景默认参数：
   // 控制承载 three.js 画布的页面背景色。
   pageBackground: {
@@ -101,7 +122,7 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
   },
 
   // 中部风线默认参数：
-  // 每项分别描述曲线来源、风线颜色和流动速度。
+  // 每项分别描述曲线来源。
   windLines: [
 ${windLines}
   ],
