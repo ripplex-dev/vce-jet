@@ -145,17 +145,22 @@ export class SceneGUI {
 
     windFolder.open();
 
-    const tailFolder = this.gui.addFolder("尾部气流");
+    const tailFolder = this.gui.addFolder("尾焰");
 
     tailFolder
-      .add(this.tailAirParams, "height", 1, 5, 0.01)
-      .name("上下直径 / 高度")
+      .add(this.tailAirParams, "height", 0.8, 8, 0.01)
+      .name("喷口高度 / 直径")
       .onChange((v: number) => this.tailAirflow.updateHeight(v));
 
     tailFolder
-      .add(this.tailAirParams, "length", 0.4, 2.5, 0.01)
-      .name("左右长度")
+      .add(this.tailAirParams, "length", 0.6, 3.2, 0.01)
+      .name("尾焰长度")
       .onChange((v: number) => this.tailAirflow.updateLength(v));
+
+    tailFolder
+      .add(this.tailAirParams, "forkLength", 0.18, 0.8, 0.01)
+      .name("前锥长度")
+      .onChange((v: number) => this.tailAirflow.updateForkLength(v));
 
     tailFolder.open();
 

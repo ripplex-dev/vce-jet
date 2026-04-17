@@ -49,16 +49,17 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     opacity: 0.92,
     intensityGain: 2.86,
     density: 1,
-    height: 1.33,
+    height: 0.5,
     length: 0.72,
     intakeLength: 0.26,
   },
 
-  // 尾部气流参数：
-  // 控制尾喷流上下截面与左右长度比例。
+  // 尾焰参数：
+  // 控制喷口截面、整体长度与前段分叉过渡区。
   tailAir: {
-    height: 3.42,
+    height: 5.29,
     length: 2.5,
+    forkLength: 0.8,
   },
 
   // 页面背景默认参数：

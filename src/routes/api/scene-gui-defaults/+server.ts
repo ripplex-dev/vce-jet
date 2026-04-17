@@ -47,6 +47,7 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
     isFiniteNumber(windAir.intakeLength) &&
     isFiniteNumber(tailAir.height) &&
     isFiniteNumber(tailAir.length) &&
+    isFiniteNumber(tailAir.forkLength) &&
     isColorString(pageBackground.color) &&
     windLines.every((line) => {
       if (!line || typeof line !== "object") return false;
@@ -121,11 +122,12 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     intakeLength: ${windAir.intakeLength},
   },
 
-  // 尾部气流参数：
-  // 控制尾喷流上下截面与左右长度比例。
+  // 尾焰参数：
+  // 控制喷口截面、整体长度与前段分叉过渡区。
   tailAir: {
     height: ${tailAir.height},
     length: ${tailAir.length},
+    forkLength: ${tailAir.forkLength},
   },
 
   // 页面背景默认参数：
