@@ -4,6 +4,7 @@ uniform float iTime;
 uniform vec3 airflowColor;
 uniform float airflowOpacity;
 uniform float airflowGain;
+uniform float airflowDensity;
 uniform float airflowSplitStart;
 uniform float airflowSplitHeight;
 uniform float airflowHeight;
@@ -65,7 +66,8 @@ void main()
 
     float noiseValue = noise(nuv3);
     float maskValue = min(mask(uv, .15, airflowHeight), 1.45);
-    float airflowIntensity = max(0.0, (noiseValue - 0.1) * (maskValue - 0.5));
+    float densityThreshold = 0.1 / max(airflowDensity, 0.001);
+    float airflowIntensity = max(0.0, (noiseValue - densityThreshold) * (maskValue - 0.5));
 
     // 在中后段逐渐把中心挖空，让头部气流从单股分为上下两股。
     float splitSpan = intakeLength + activeEnd;
@@ -93,6 +95,7 @@ void main()
     airflowIntensity *= tailEnvelope;
 
     airflowIntensity *= airflowGain;
+    airflowIntensity = mix(airflowIntensity, pow(max(airflowIntensity, 0.0), 0.72), 0.75);
 
     gl_FragColor = vec4(airflowColor * airflowIntensity, airflowIntensity * airflowOpacity);
 }

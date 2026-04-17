@@ -22,8 +22,9 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
   externalAir: {
     color: "#b1b3be",
     opacity: 0.92,
-    intensityGain: 2,
-    splitStart: 0.06,
+    intensityGain: 2.86,
+    density: 1,
+    splitStart: 0.3,
     splitHeight: 0.05,
     height: 1.33,
     length: 0.72,

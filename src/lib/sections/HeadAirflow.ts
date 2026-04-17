@@ -6,6 +6,7 @@ export type ExternalAirParams = {
   color: string;
   opacity: number;
   intensityGain: number;
+  density: number;
   splitStart: number;
   splitHeight: number;
   height: number;
@@ -35,6 +36,7 @@ export class HeadAirflow {
         airflowColor: { value: new THREE.Color(params.color) },
         airflowOpacity: { value: params.opacity },
         airflowGain: { value: params.intensityGain },
+        airflowDensity: { value: params.density },
         airflowSplitStart: { value: params.splitStart },
         airflowSplitHeight: { value: params.splitHeight },
         airflowHeight: { value: params.height },
@@ -67,6 +69,10 @@ export class HeadAirflow {
 
   updateIntensityGain(value: number) {
     this.material.uniforms.airflowGain.value = value;
+  }
+
+  updateDensity(value: number) {
+    this.material.uniforms.airflowDensity.value = value;
   }
 
   updateSplitStart(value: number) {

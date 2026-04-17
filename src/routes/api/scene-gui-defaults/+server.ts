@@ -30,6 +30,7 @@ const isSceneGuiDefaults = (value: unknown): value is SceneGuiDefaults => {
     isColorString(externalAir.color) &&
     isFiniteNumber(externalAir.opacity) &&
     isFiniteNumber(externalAir.intensityGain) &&
+    isFiniteNumber(externalAir.density) &&
     isFiniteNumber(externalAir.splitStart) &&
     isFiniteNumber(externalAir.splitHeight) &&
     isFiniteNumber(externalAir.height) &&
@@ -85,6 +86,7 @@ export const SCENE_GUI_DEFAULTS: SceneGuiDefaults = {
     color: ${JSON.stringify(normalizeColor(externalAir.color))},
     opacity: ${externalAir.opacity},
     intensityGain: ${externalAir.intensityGain},
+    density: ${externalAir.density},
     splitStart: ${externalAir.splitStart},
     splitHeight: ${externalAir.splitHeight},
     height: ${externalAir.height},

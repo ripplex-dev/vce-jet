@@ -57,14 +57,19 @@ export class SceneGUI {
       .onChange((v: string) => this.headAirflow.updateColor(v));
 
     this.gui
-      .add(this.externalAirParams, "opacity", 0.2, 1.5, 0.01)
+      .add(this.externalAirParams, "opacity", 0.1, 1.0, 0.01)
       .name("外部空气 / 透明度")
       .onChange((v: number) => this.headAirflow.updateOpacity(v));
 
     this.gui
-      .add(this.externalAirParams, "intensityGain", 0.5, 2.0, 0.01)
+      .add(this.externalAirParams, "intensityGain", 0.5, 5.0, 0.01)
       .name("外部空气 / 亮度增益")
       .onChange((v: number) => this.headAirflow.updateIntensityGain(v));
+
+    this.gui
+      .add(this.externalAirParams, "density", 0.5, 2.0, 0.01)
+      .name("外部空气 / 气流密度")
+      .onChange((v: number) => this.headAirflow.updateDensity(v));
 
     this.gui
       .add(this.externalAirParams, "splitStart", 0.0, 0.55, 0.01)
