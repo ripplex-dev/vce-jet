@@ -27,3 +27,6 @@ dist-ssr
 .zed
 .vscode
 .idea
+
+# Sensitive assets (not committed due to public repo)
+static/Engine.svg
