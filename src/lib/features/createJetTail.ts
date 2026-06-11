@@ -9,10 +9,8 @@ import {
   float,
   floor,
   fract,
-  mat2,
   mix,
   pow,
-  screenSize,
   sin,
   smoothstep,
   time,
@@ -24,12 +22,37 @@ import {
 } from "three/tsl";
 
 export type JetTailOptions = {
+  coolingStrength: number;
+  coreBlendEnd: number;
+  coreBlendStart: number;
+  coreCoolColor: string;
+  coreHotColor: string;
+  coreIntensity: number;
+  coreWidth: number;
+  distortionStrength: number;
   flowStrength: number;
   glowBreath: number;
+  handoffEnd: number;
+  handoffStart: number;
   height: number;
+  inletEnergy: number;
+  outerBlendEnd: number;
+  outerBlendStart: number;
+  outerCoolColor: string;
+  outerHotColor: string;
+  outerIntensity: number;
+  outerWidth: number;
+  outletFadeStart: number;
+  plumeLength: number;
+  sourcePosition: number;
   speed: number;
+  taperEnd: number;
+  taperStart: number;
   tailSoftness: number;
+  temperatureFadeEnd: number;
+  temperatureFadeStart: number;
   thrust: number;
+  turbulence: number;
   width: number;
 };
 
@@ -40,13 +63,38 @@ export type JetTailHandle = {
 };
 
 export const DEFAULT_JET_TAIL_OPTIONS: JetTailOptions = {
-  speed: 1.0,
-  thrust: 0.9,
+  coolingStrength: 0.66,
+  coreBlendEnd: 0.32,
+  coreBlendStart: -0.1,
+  coreCoolColor: "#d14d1f",
+  coreHotColor: "#f6903f",
+  coreIntensity: 0.47,
+  coreWidth: 0.095,
+  distortionStrength: 0.034,
   flowStrength: 0.85,
   glowBreath: 0.8,
-  tailSoftness: 1.0,
-  width: 20,
+  handoffEnd: 0.34,
+  handoffStart: -0.08,
   height: 10,
+  inletEnergy: 0.42,
+  outerBlendEnd: 0.22,
+  outerBlendStart: -0.26,
+  outerCoolColor: "#953516",
+  outerHotColor: "#d3612d",
+  outerIntensity: 0.46,
+  outerWidth: 0.21,
+  outletFadeStart: 0.78,
+  plumeLength: 2.98,
+  sourcePosition: -1.84,
+  speed: 1.0,
+  taperEnd: 0.95,
+  taperStart: 0.2,
+  tailSoftness: 1.0,
+  temperatureFadeEnd: 0.9,
+  temperatureFadeStart: 0.04,
+  thrust: 0.9,
+  turbulence: 1.0,
+  width: 20,
 };
 
 // jet tail外表的shader实现参考了这个shader：https://www.shadertoy.com/view/4sX3zB
@@ -80,51 +128,20 @@ const fbm = Fn(([pIn]: [any]) => {
   const p = pIn.toVar();
   const v = float(0.0).toVar();
   const a = float(0.5).toVar();
-  const r = mat2(float(1.62), float(1.08), float(-1.08), float(1.62)) as any;
 
   Loop(4, () => {
     v.addAssign(a.mul(noise(p)));
-    p.assign(r.mul(p).add(7.3));
+    p.assign(
+      vec2(
+        p.x.mul(1.62).add(p.y.mul(1.08)),
+        p.y.mul(1.62).sub(p.x.mul(1.08)),
+      ).add(7.3),
+    );
     a.mulAssign(0.5);
   });
 
   return v;
 });
-
-// 4. ellipseGlow函数：生成椭圆形的发光效果，用于模拟火焰的核心和外部光晕。
-const ellipseGlow = Fn(
-  ([pt, center, radius, powerValue]: [any, any, any, any]) => {
-    const q = pt.sub(center).div(radius);
-    return exp(pow(dot(q, q), powerValue).negate());
-  },
-);
-
-// 5. softCapsuleMask函数：生成软边界的胶囊形遮罩，用于控制火焰的形状和边缘过渡。
-const softCapsuleMask = Fn(
-  ([pt, center, radius, softness]: [any, any, any, any]) => {
-    const q = abs(pt.sub(center).div(radius)) as any;
-    const d = pow(q.x, 2.8).add(pow(q.y, 2.8));
-    return float(1.0).sub(
-      smoothstep(float(1.0).sub(softness), float(1.0).add(softness), d),
-    );
-  },
-);
-
-// 6. lineNeedle函数：生成线性渐变的针状效果，用于模拟火焰的细长部分。
-const lineNeedle = Fn(
-  ([pt, startPoint, lengthValue, widthValue]: [any, any, any, any]) => {
-    const x = pt.x.sub(startPoint.x);
-    const y = pt.y.sub(startPoint.y);
-    const gate = smoothstep(0.0, 0.025, x).mul(
-      float(1.0).sub(smoothstep(lengthValue.mul(0.74), lengthValue, x)),
-    );
-    const w = widthValue.add(float(0.02).mul(smoothstep(0.02, lengthValue, x)));
-
-    return exp(pow(abs(y).div(w), 1.25).negate())
-      .mul(exp(pow(x.div(lengthValue), 2.4).negate()))
-      .mul(gate);
-  },
-);
 
 export function createJetTail(
   scene: THREE.Scene,
@@ -135,149 +152,173 @@ export function createJetTail(
     ...initialOptions,
   };
 
-  const uSpeed = uniform(currentOptions.speed);
-  const uThrust = uniform(currentOptions.thrust);
+  const uCoolingStrength = uniform(currentOptions.coolingStrength);
+  const uCoreBlendEnd = uniform(currentOptions.coreBlendEnd);
+  const uCoreBlendStart = uniform(currentOptions.coreBlendStart);
+  const uCoreCoolColor = uniform(new THREE.Color(currentOptions.coreCoolColor));
+  const uCoreHotColor = uniform(new THREE.Color(currentOptions.coreHotColor));
+  const uCoreIntensity = uniform(currentOptions.coreIntensity);
+  const uCoreWidth = uniform(currentOptions.coreWidth);
+  const uDistortionStrength = uniform(currentOptions.distortionStrength);
   const uFlowStrength = uniform(currentOptions.flowStrength);
   const uGlowBreath = uniform(currentOptions.glowBreath);
+  const uHandoffEnd = uniform(currentOptions.handoffEnd);
+  const uHandoffStart = uniform(currentOptions.handoffStart);
+  const uInletEnergy = uniform(currentOptions.inletEnergy);
+  const uOuterBlendEnd = uniform(currentOptions.outerBlendEnd);
+  const uOuterBlendStart = uniform(currentOptions.outerBlendStart);
+  const uOuterCoolColor = uniform(new THREE.Color(currentOptions.outerCoolColor));
+  const uOuterHotColor = uniform(new THREE.Color(currentOptions.outerHotColor));
+  const uOuterIntensity = uniform(currentOptions.outerIntensity);
+  const uOuterWidth = uniform(currentOptions.outerWidth);
+  const uOutletFadeStart = uniform(currentOptions.outletFadeStart);
+  const uPlumeLength = uniform(currentOptions.plumeLength);
+  const uSourcePosition = uniform(currentOptions.sourcePosition);
+  const uSpeed = uniform(currentOptions.speed);
+  const uTaperEnd = uniform(currentOptions.taperEnd);
+  const uTaperStart = uniform(currentOptions.taperStart);
   const uTailSoftness = uniform(currentOptions.tailSoftness);
+  const uTemperatureFadeEnd = uniform(currentOptions.temperatureFadeEnd);
+  const uTemperatureFadeStart = uniform(currentOptions.temperatureFadeStart);
+  const uThrust = uniform(currentOptions.thrust);
+  const uTurbulence = uniform(currentOptions.turbulence);
 
   const energyTrail = Fn(([p]: [any]) => {
-    const tip = vec2(-0.74, 0.0);
-    const xFromTip = p.x.sub(tip.x);
-    const startBlend = smoothstep(-0.085, 0.09, xFromTip);
+    // Start the visible plume at the nozzle, then contract it downstream.
+    const x = p.x.sub(uSourcePosition);
     const localTime = time.mul(uSpeed);
-
-    const outerMask = softCapsuleMask(
-      p,
-      vec2(-0.255, 0.0),
-      vec2(0.68, 0.18),
-      float(0.62).mul(uTailSoftness),
-    );
-    const bodyMask = softCapsuleMask(
-      p,
-      vec2(-0.405, 0.0),
-      vec2(0.44, 0.08),
-      float(0.42).mul(uTailSoftness),
-    );
-    const coreMask = softCapsuleMask(
-      p,
-      vec2(-0.535, 0.0),
-      vec2(0.245, 0.032),
-      float(0.3).mul(uTailSoftness),
-    );
-
-    const outer = ellipseGlow(p, vec2(-0.245, 0.0), vec2(0.66, 0.172), 1.08)
-      .mul(outerMask)
-      .toVar();
-    const body = ellipseGlow(p, vec2(-0.415, 0.0), vec2(0.405, 0.083), 1.08)
-      .mul(bodyMask)
-      .toVar();
-    const core = ellipseGlow(p, vec2(-0.555, 0.0), vec2(0.235, 0.034), 1.04)
-      .mul(coreMask)
-      .toVar();
-
-    const rightSoftGate = float(1.0).sub(smoothstep(0.94, 1.24, xFromTip));
-    outer.mulAssign(startBlend.mul(rightSoftGate));
-    body.mulAssign(startBlend.mul(rightSoftGate));
-    core.mulAssign(startBlend.mul(rightSoftGate));
-
-    const delay = xFromTip.mul(3.6);
-    const sourcePulse = float(0.5).add(float(0.5).mul(sin(localTime.mul(4.6))));
-    const advectedPulse = float(0.5).add(
-      float(0.5).mul(sin(localTime.mul(4.6).sub(delay))),
-    );
-    const microPulse = float(0.5).add(
-      float(0.5).mul(
-        sin(localTime.mul(8.7).sub(delay.mul(1.7)).add(p.y.mul(10.0))),
-      ),
-    );
-
-    const advectedNoise = fbm(
-      vec2(xFromTip.mul(6.5).sub(localTime.mul(1.25)), p.y.mul(24.0)),
+    const progress = x.div(uPlumeLength);
+    const inletOuterGate = smoothstep(uOuterBlendStart, uOuterBlendEnd, x);
+    const inletInnerGate = smoothstep(uCoreBlendStart, uCoreBlendEnd, x);
+    const outletFade = float(1.0).sub(smoothstep(uOutletFadeStart, 1.0, progress));
+    const nozzleExit = smoothstep(0.38, 0.52, progress);
+    const farFade = float(1.0).sub(smoothstep(0.92, 1.0, progress));
+    const flowNoise = fbm(
+      vec2(x.mul(4.8).sub(localTime.mul(0.62)), p.y.mul(19.0)),
     );
     const fineNoise = fbm(
-      vec2(xFromTip.mul(16.0).sub(localTime.mul(2.35)), p.y.mul(38.0)),
+      vec2(x.mul(11.5).sub(localTime.mul(0.9)), p.y.mul(34.0)),
     );
-
-    const edgeShimmer = advectedNoise.sub(0.5).mul(0.055).mul(uFlowStrength);
-    outer.mulAssign(float(1.0).add(edgeShimmer));
-
-    const thrustEnvelope = exp(pow(xFromTip.div(0.86), 1.35).negate()).mul(
-      startBlend,
+    const advectedNoise = fbm(
+      vec2(x.mul(2.45).sub(localTime.mul(1.28)), p.y.mul(14.0).add(localTime.mul(0.08))),
     );
-    const thrustEnergy = advectedPulse
-      .mul(0.7)
-      .add(sourcePulse.mul(0.3))
-      .mul(thrustEnvelope);
-    const continuousFlow = float(0.86).add(
-      uFlowStrength.mul(
-        advectedNoise
-          .mul(0.12)
-          .add(fineNoise.mul(0.07))
-          .add(microPulse.mul(0.08)),
-      ),
+    const displacement = flowNoise
+      .sub(0.5)
+      .mul(uDistortionStrength)
+      .mul(uFlowStrength)
+      .mul(0.2)
+      .mul(smoothstep(0.12, 0.86, progress));
+    const distanceY = abs(p.y.add(displacement));
+    const softness = float(0.9).add(uTailSoftness.mul(0.12));
+    const taper = float(1.0).sub(smoothstep(uTaperStart, uTaperEnd, progress));
+    const boundaryMotion = float(0.95).add(
+      flowNoise
+        .sub(0.5)
+        .mul(0.045)
+        .mul(uTurbulence)
+        .mul(smoothstep(0.06, 0.85, progress)),
     );
-    const breathMod = float(1.0).add(
-      uGlowBreath.mul(0.05).mul(sin(localTime.mul(1.25))),
+    const coreMotion = float(0.98).add(
+      fineNoise
+        .sub(0.5)
+        .mul(0.03)
+        .mul(uTurbulence)
+        .mul(smoothstep(0.08, 0.88, progress)),
     );
-
-    outer.mulAssign(
-      breathMod.mul(float(0.96).add(uThrust.mul(0.1).mul(thrustEnergy))),
+    const exitConfinement = float(1.0).sub(nozzleExit.mul(0.2));
+    const outerJetWidth = float(0.3).add(taper.mul(0.7)).mul(exitConfinement);
+    const innerJetWidth = float(0.18).add(taper.mul(0.82)).mul(
+      float(1.0).sub(nozzleExit.mul(0.12)),
     );
-    body.mulAssign(
-      continuousFlow.mul(float(0.96).add(uThrust.mul(0.18).mul(thrustEnergy))),
+    const outerWidth = uOuterWidth
+      .mul(outerJetWidth)
+      .add(0.028)
+      .mul(softness)
+      .mul(boundaryMotion);
+    const innerWidth = uCoreWidth
+      .mul(innerJetWidth)
+      .add(0.011)
+      .mul(softness)
+      .mul(coreMotion);
+    const outer = exp(
+      pow(distanceY.div(outerWidth), 1.55).negate(),
+    )
+      .mul(inletOuterGate)
+      .mul(outletFade)
+      .toVar();
+    const inner = exp(
+      pow(distanceY.div(innerWidth), 1.62).negate(),
+    )
+      .mul(inletInnerGate)
+      .mul(outletFade)
+      .toVar();
+    const axialSurge = float(1.0).add(
+      uFlowStrength
+        .mul(0.09)
+        .mul(sin(x.mul(8.2).sub(localTime.mul(2.8))))
+        .mul(smoothstep(0.05, 0.72, progress)),
     );
-    core.mulAssign(
-      float(0.94)
-        .add(uFlowStrength.mul(0.08).mul(fineNoise))
-        .add(uThrust.mul(0.28).mul(thrustEnergy)),
+    const softPackets = smoothstep(0.22, 0.77, advectedNoise);
+    const flowTexture = float(0.48)
+      .add(softPackets.mul(0.66))
+      .add(flowNoise.mul(0.12))
+      .mul(axialSurge);
+    const coreTexture = float(0.56).add(
+      softPackets.mul(0.37).add(fineNoise.mul(0.17)),
     );
-
-    const needlePulse = float(0.92)
-      .add(uThrust.mul(0.18).mul(sourcePulse))
-      .add(float(0.05).mul(sin(localTime.mul(11.0))));
-    const needle = lineNeedle(p, tip, float(0.36), float(0.0065)).mul(
-      needlePulse,
+    const cooling = float(1.0).sub(
+      smoothstep(0.0, 1.0, progress).mul(uCoolingStrength),
     );
-
-    const sourceBridge = ellipseGlow(
-      p,
-      vec2(-0.69, 0.0),
-      vec2(0.14, 0.05),
-      1.06,
-    ).mul(float(0.42).add(uThrust.mul(0.1).mul(sourcePulse))).toVar();
-
-    const hotPoint = ellipseGlow(
-      p,
-      vec2(-0.65, 0.0),
-      vec2(0.07, 0.026),
-      1.1,
-    ).toVar();
-    hotPoint.mulAssign(float(0.9).add(uThrust.mul(0.22).mul(sourcePulse)));
+    const handoffEnergy = uInletEnergy.add(
+      smoothstep(uHandoffStart, uHandoffEnd, x).mul(float(1.0).sub(uInletEnergy)),
+    );
+    const exitJet = exp(
+      pow(distanceY.div(innerWidth.mul(0.58).add(0.012)), 1.82).negate(),
+    )
+      .mul(nozzleExit)
+      .mul(farFade)
+      .mul(float(0.8).add(softPackets.mul(0.28)))
+      .mul(handoffEnergy)
+      .mul(float(0.86).add(uThrust.mul(0.12)));
+    const breath = float(1.0).add(
+      uGlowBreath.mul(0.035).mul(sin(localTime.mul(0.84))),
+    );
+    outer.mulAssign(flowTexture.mul(cooling).mul(breath).mul(handoffEnergy));
+    inner.mulAssign(
+      coreTexture
+        .mul(cooling)
+        .mul(handoffEnergy)
+        .mul(float(1.0).sub(smoothstep(0.18, 0.96, progress).mul(0.32)))
+        .mul(float(0.88).add(uThrust.mul(0.18))),
+    );
 
     const col = vec3(0.0).toVar();
-    col.addAssign(vec3(0.36, 0.095, 0.17).mul(outer).mul(0.54));
-    col.addAssign(vec3(0.95, 0.07, 0.05).mul(outer).mul(0.68));
-    col.addAssign(vec3(1.0, 0.165, 0.055).mul(body).mul(0.78));
-    col.addAssign(vec3(1.0, 0.43, 0.105).mul(body).mul(0.95));
-    col.addAssign(vec3(1.0, 0.82, 0.2).mul(core).mul(1.18));
-    col.addAssign(vec3(1.0, 0.5, 0.12).mul(sourceBridge).mul(0.72));
-    col.addAssign(vec3(1.0, 0.93, 0.3).mul(needle).mul(1.55));
-    col.addAssign(vec3(1.0, 0.64, 0.145).mul(hotPoint).mul(0.82));
-    col.mulAssign(
-      float(0.94).add(uThrust.mul(0.08).mul(advectedPulse).mul(thrustEnvelope)),
+    const temperatureDrop = smoothstep(uTemperatureFadeStart, uTemperatureFadeEnd, progress);
+    const outerColor = mix(
+      uOuterHotColor,
+      uOuterCoolColor,
+      temperatureDrop,
     );
+    const innerColor = mix(
+      uCoreHotColor,
+      uCoreCoolColor,
+      temperatureDrop,
+    );
+    col.addAssign(outerColor.mul(outer).mul(uOuterIntensity));
+    col.addAssign(innerColor.mul(inner).mul(uCoreIntensity));
+    col.addAssign(innerColor.mul(exitJet).mul(uCoreIntensity).mul(0.38));
     return col;
   });
 
   const colorNode = Fn(() => {
     const uvCoord = uv();
     const rawP = uvCoord.sub(0.5).mul(2.0);
-    const p = vec2(rawP.x.mul(screenSize.x.div(screenSize.y)), rawP.y);
+    // Keep the plume shape stable when the surrounding viewport aspect changes.
+    const p = vec2(rawP.x.mul(2.145), rawP.y);
 
     const col = energyTrail(p).toVar();
-    col.assign(float(1.0).sub(exp((col as any).negate().mul(1.16))));
-    col.assign((col as any).pow(float(0.92)));
+    col.assign(float(1.0).sub(exp((col as any).negate().mul(1.08))));
+    col.assign((col as any).pow(float(0.98)));
 
     return vec4(col, 1.0);
   })();
@@ -301,9 +342,97 @@ export function createJetTail(
   const update = (options: Partial<JetTailOptions>) => {
     let shouldRebuildGeometry = false;
 
+    if (options.coolingStrength !== undefined) {
+      currentOptions.coolingStrength = options.coolingStrength;
+      uCoolingStrength.value = options.coolingStrength;
+    }
+    if (options.coreBlendEnd !== undefined) {
+      currentOptions.coreBlendEnd = options.coreBlendEnd;
+      uCoreBlendEnd.value = options.coreBlendEnd;
+    }
+    if (options.coreBlendStart !== undefined) {
+      currentOptions.coreBlendStart = options.coreBlendStart;
+      uCoreBlendStart.value = options.coreBlendStart;
+    }
+    if (options.coreCoolColor !== undefined) {
+      currentOptions.coreCoolColor = options.coreCoolColor;
+      uCoreCoolColor.value.set(options.coreCoolColor);
+    }
+    if (options.coreHotColor !== undefined) {
+      currentOptions.coreHotColor = options.coreHotColor;
+      uCoreHotColor.value.set(options.coreHotColor);
+    }
+    if (options.coreIntensity !== undefined) {
+      currentOptions.coreIntensity = options.coreIntensity;
+      uCoreIntensity.value = options.coreIntensity;
+    }
+    if (options.coreWidth !== undefined) {
+      currentOptions.coreWidth = options.coreWidth;
+      uCoreWidth.value = options.coreWidth;
+    }
+    if (options.distortionStrength !== undefined) {
+      currentOptions.distortionStrength = options.distortionStrength;
+      uDistortionStrength.value = options.distortionStrength;
+    }
+    if (options.handoffEnd !== undefined) {
+      currentOptions.handoffEnd = options.handoffEnd;
+      uHandoffEnd.value = options.handoffEnd;
+    }
+    if (options.handoffStart !== undefined) {
+      currentOptions.handoffStart = options.handoffStart;
+      uHandoffStart.value = options.handoffStart;
+    }
+    if (options.inletEnergy !== undefined) {
+      currentOptions.inletEnergy = options.inletEnergy;
+      uInletEnergy.value = options.inletEnergy;
+    }
+    if (options.outerBlendEnd !== undefined) {
+      currentOptions.outerBlendEnd = options.outerBlendEnd;
+      uOuterBlendEnd.value = options.outerBlendEnd;
+    }
+    if (options.outerBlendStart !== undefined) {
+      currentOptions.outerBlendStart = options.outerBlendStart;
+      uOuterBlendStart.value = options.outerBlendStart;
+    }
+    if (options.outerCoolColor !== undefined) {
+      currentOptions.outerCoolColor = options.outerCoolColor;
+      uOuterCoolColor.value.set(options.outerCoolColor);
+    }
+    if (options.outerHotColor !== undefined) {
+      currentOptions.outerHotColor = options.outerHotColor;
+      uOuterHotColor.value.set(options.outerHotColor);
+    }
+    if (options.outerIntensity !== undefined) {
+      currentOptions.outerIntensity = options.outerIntensity;
+      uOuterIntensity.value = options.outerIntensity;
+    }
+    if (options.outerWidth !== undefined) {
+      currentOptions.outerWidth = options.outerWidth;
+      uOuterWidth.value = options.outerWidth;
+    }
+    if (options.outletFadeStart !== undefined) {
+      currentOptions.outletFadeStart = options.outletFadeStart;
+      uOutletFadeStart.value = options.outletFadeStart;
+    }
+    if (options.plumeLength !== undefined) {
+      currentOptions.plumeLength = options.plumeLength;
+      uPlumeLength.value = options.plumeLength;
+    }
+    if (options.sourcePosition !== undefined) {
+      currentOptions.sourcePosition = options.sourcePosition;
+      uSourcePosition.value = options.sourcePosition;
+    }
     if (options.speed !== undefined) {
       currentOptions.speed = options.speed;
       uSpeed.value = options.speed;
+    }
+    if (options.taperEnd !== undefined) {
+      currentOptions.taperEnd = options.taperEnd;
+      uTaperEnd.value = options.taperEnd;
+    }
+    if (options.taperStart !== undefined) {
+      currentOptions.taperStart = options.taperStart;
+      uTaperStart.value = options.taperStart;
     }
     if (options.thrust !== undefined) {
       currentOptions.thrust = options.thrust;
@@ -320,6 +449,18 @@ export function createJetTail(
     if (options.tailSoftness !== undefined) {
       currentOptions.tailSoftness = options.tailSoftness;
       uTailSoftness.value = options.tailSoftness;
+    }
+    if (options.temperatureFadeEnd !== undefined) {
+      currentOptions.temperatureFadeEnd = options.temperatureFadeEnd;
+      uTemperatureFadeEnd.value = options.temperatureFadeEnd;
+    }
+    if (options.temperatureFadeStart !== undefined) {
+      currentOptions.temperatureFadeStart = options.temperatureFadeStart;
+      uTemperatureFadeStart.value = options.temperatureFadeStart;
+    }
+    if (options.turbulence !== undefined) {
+      currentOptions.turbulence = options.turbulence;
+      uTurbulence.value = options.turbulence;
     }
     if (options.width !== undefined && options.width !== currentOptions.width) {
       currentOptions.width = options.width;

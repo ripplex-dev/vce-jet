@@ -413,7 +413,9 @@ const FRAGMENT_SHADER = /* glsl */ `
     float width = g.y;
     float localY = uv.y - center;
     float nY = abs(localY) / max(width, 0.001);
-    float regionMask = rangeGate(uv.x, uIntakeStart, uIntakeEnd, 0.035);
+    float exitFeather = max((uIntakeEnd - uIntakeStart) * 0.09, 0.05);
+    float regionMask = smoothstep(uIntakeStart, uIntakeStart + 0.035, uv.x)
+      * (1.0 - smoothstep(uIntakeEnd - exitFeather, uIntakeEnd, uv.x));
     float channelMask = 1.0 - smoothstep(0.62, 1.0, nY);
     float entryFade = smoothstep(uIntakeEntryFadeStart, uIntakeEntryFadeEnd, x);
     float endFade = 1.0 - smoothstep(uIntakeFadeStart, uIntakeFadeEnd, x);

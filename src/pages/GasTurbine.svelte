@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import GUI from 'lil-gui'
   import BaseNodeScene from '../lib/base3dscene/BaseNodeScene.svelte'
-  import type { BaseSceneFrame, BaseSceneSetup } from '../lib/base3dscene/types'
+  import type { BaseSceneContext, BaseSceneFrame, BaseSceneSetup } from '../lib/base3dscene/types'
   import { createSvgPlane, type SvgPlaneHandle } from '../lib/features/createSvgPlane'
   import {
     applyJetTailGuiState,
@@ -38,8 +38,7 @@
     type SvgGradientIntakeFlowHandle,
   } from '../lib/features/createSvgGradientIntakeFlow'
 
-  const STORAGE_KEY = 'gas-turbine-1-feature-controls'
-  const LEGACY_STORAGE_KEY = 'gas-turbine-feature-controls'
+  const STORAGE_KEY = 'gas-turbine-seam-blend-v15-controls'
   const ENGINE_PLANE_HEIGHT = 4
   const ENGINE_PLANE_WIDTH = ENGINE_PLANE_HEIGHT * (1459 / 360)
   const ENGINE_WORLD_UNITS_PER_SOURCE_UNIT = ENGINE_PLANE_WIDTH / 1459
@@ -52,6 +51,8 @@
   let bottomColdFlow: SvgInternalFlowHandle | undefined
   let topHotFlow: SvgInternalFlowHandle | undefined
   let bottomHotFlow: SvgInternalFlowHandle | undefined
+  let thermalBridge: ThermalBridgeHandle | undefined
+  let exhaustBridge: ThermalBridgeHandle | undefined
   let jetTail: JetTailHandle | undefined
 
   type ChannelFlowState = {
@@ -72,6 +73,7 @@
     baseColor: string
     brightness: number
     coreWidth: number
+    filamentStrength: number
     flowBend: number
     flowSpeed: number
     glowColor: string
@@ -86,7 +88,226 @@
     microTextureStrength: number
     opacity: number
     shimmer: number
+    volumeFlowScale: number
+    volumeStrength: number
+    volumeTextureStrength: number
     wallSlowdown: number
+  }
+
+  type ThermalBridgeHandle = {
+    destroy: () => void
+    mesh: InstanceType<typeof import('three').Mesh>
+  }
+
+  const createThermalBridge = (ctx: BaseSceneContext): ThermalBridgeHandle => {
+    const { THREE } = ctx
+    const uniforms = {
+      uBaseColor: { value: new THREE.Color('#ff7b35') },
+      uCoreColor: { value: new THREE.Color('#ffd29a') },
+      uGlowColor: { value: new THREE.Color('#ff4b35') },
+      uTime: { value: 0 },
+    }
+
+    const material = new THREE.ShaderMaterial({
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+      fragmentShader: `
+        precision highp float;
+
+        varying vec2 vUv;
+
+        uniform vec3 uBaseColor;
+        uniform vec3 uCoreColor;
+        uniform vec3 uGlowColor;
+        uniform float uTime;
+
+        float hash(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          float a = hash(i);
+          float b = hash(i + vec2(1.0, 0.0));
+          float c = hash(i + vec2(0.0, 1.0));
+          float d = hash(i + vec2(1.0, 1.0));
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        float softBand(float y, float center, float width) {
+          float d = y - center;
+          return exp(-(d * d) / max(width * width, 0.0001));
+        }
+
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float x = vUv.x;
+          float t = uTime;
+
+          float entry = smoothstep(0.04, 0.24, x);
+          float exit = 1.0 - smoothstep(0.68, 0.96, x);
+          float axial = entry * exit;
+
+          float upperHandoff = softBand(p.y, 0.48, 0.24);
+          float lowerHandoff = softBand(p.y, -0.48, 0.24);
+          float centerHeat = softBand(p.y, 0.0, 0.42) * 0.2;
+          float vertical = upperHandoff * 0.38 + lowerHandoff * 0.38 + centerHeat;
+
+          float axialFocus =
+            smoothstep(0.16, 0.36, x) *
+            (1.0 - smoothstep(0.58, 0.88, x));
+          float flowNoise = noise(vec2(x * 8.5 - t * 1.25, p.y * 3.6));
+          float fineNoise = noise(vec2(x * 22.0 - t * 2.7, p.y * 8.0 + 3.1));
+          float texture = 0.78 + flowNoise * 0.18 + fineNoise * 0.08;
+
+          float strength = vertical * axial * axialFocus * texture * 0.055;
+          float core = softBand(p.y, 0.0, 0.30) * axialFocus * axial * 0.018;
+          vec3 color = uBaseColor * strength + uCoreColor * core + uGlowColor * strength * 0.18;
+
+          gl_FragColor = vec4(color, max(strength, core));
+        }
+      `,
+      transparent: true,
+      uniforms,
+      vertexShader: `
+        varying vec2 vUv;
+
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+    })
+
+    const geometry = new THREE.PlaneGeometry(2.55, 1.62)
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.position.set(0.55, -0.02, 0.004)
+    mesh.renderOrder = 1
+    mesh.onBeforeRender = () => {
+      uniforms.uTime.value = performance.now() * 0.001
+    }
+    ctx.scene.add(mesh)
+
+    return {
+      mesh,
+      destroy: () => {
+        ctx.scene.remove(mesh)
+        geometry.dispose()
+        material.dispose()
+      },
+    }
+  }
+
+  const createExhaustBridge = (ctx: BaseSceneContext): ThermalBridgeHandle => {
+    const { THREE } = ctx
+    const uniforms = {
+      uBaseColor: { value: new THREE.Color('#ff7b35') },
+      uCoreColor: { value: new THREE.Color('#ffd29a') },
+      uGlowColor: { value: new THREE.Color('#ff4b35') },
+      uTime: { value: 0 },
+    }
+
+    const material = new THREE.ShaderMaterial({
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+      fragmentShader: `
+        precision highp float;
+
+        varying vec2 vUv;
+
+        uniform vec3 uBaseColor;
+        uniform vec3 uCoreColor;
+        uniform vec3 uGlowColor;
+        uniform float uTime;
+
+        float hash(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 19.19);
+          return fract(p.x * p.y);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          float a = hash(i);
+          float b = hash(i + vec2(1.0, 0.0));
+          float c = hash(i + vec2(0.0, 1.0));
+          float d = hash(i + vec2(1.0, 1.0));
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+
+        float softBand(float y, float center, float width) {
+          float d = y - center;
+          return exp(-(d * d) / max(width * width, 0.0001));
+        }
+
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float x = vUv.x;
+          float t = uTime;
+
+          float axial =
+            smoothstep(0.03, 0.20, x) *
+            (1.0 - smoothstep(0.74, 1.0, x));
+          float nozzlePull =
+            smoothstep(0.22, 0.48, x) *
+            (1.0 - smoothstep(0.78, 1.0, x));
+
+          float upperBlend = softBand(p.y, 0.44, 0.29);
+          float lowerBlend = softBand(p.y, -0.44, 0.29);
+          float centerGuard = 1.0 - softBand(p.y, 0.0, 0.26) * 0.36;
+          float sideBlend = (upperBlend + lowerBlend) * centerGuard;
+
+          float flowNoise = noise(vec2(x * 7.5 - t * 1.35, p.y * 3.2));
+          float streakNoise = noise(vec2(x * 22.0 - t * 3.2, p.y * 7.0 + 2.4));
+          float texture = 0.76 + flowNoise * 0.18 + streakNoise * 0.08;
+
+          float strength = sideBlend * axial * nozzlePull * texture * 0.075;
+          float innerWarmth = softBand(p.y, 0.0, 0.50) * axial * nozzlePull * 0.02;
+          vec3 color =
+            uBaseColor * strength +
+            uGlowColor * strength * 0.20 +
+            uCoreColor * innerWarmth;
+
+          gl_FragColor = vec4(color, max(strength, innerWarmth));
+        }
+      `,
+      transparent: true,
+      uniforms,
+      vertexShader: `
+        varying vec2 vUv;
+
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+    })
+
+    const geometry = new THREE.PlaneGeometry(3.15, 2.08)
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.position.set(2.2, -0.02, 0.006)
+    mesh.renderOrder = 1
+    mesh.onBeforeRender = () => {
+      uniforms.uTime.value = performance.now() * 0.001
+    }
+    ctx.scene.add(mesh)
+
+    return {
+      mesh,
+      destroy: () => {
+        ctx.scene.remove(mesh)
+        geometry.dispose()
+        material.dispose()
+      },
+    }
   }
 
   const topColdFlowPathConfig = {
@@ -166,7 +387,7 @@
       }
     }
 
-    return parseState(localStorage.getItem(STORAGE_KEY)) ?? parseState(localStorage.getItem(LEGACY_STORAGE_KEY))
+    return parseState(localStorage.getItem(STORAGE_KEY))
   }
 
   const persistState = () => {
@@ -201,7 +422,7 @@
     intakeFadeStart: 0.62,
     intakeFineDensity: 0.2,
     intakeGlow: '#8fc8ff',
-    intakeGlowIntensity: 0.22,
+    intakeGlowIntensity: 0.18,
     intakeHeightScale: 1,
     intakeLowerPath: 'M 0 350 L 1000 350',
     intakeSpeed: 3,
@@ -221,55 +442,54 @@
 
   const baseGradientIntakeState: SvgGradientIntakeFlowGuiState = {
     ...DEFAULT_SVG_GRADIENT_INTAKE_FLOW_GUI_STATE,
-    intakeBaseDensity: 0.34,
+    intakeBaseDensity: 0.3,
     intakeCenterOffset: 0,
-    intakeCoarseDensity: 0.52,
-    intakeEnd: 1,
-    intakeEndColor: '#ff1e00',
-    intakeEntryFadeEnd: 0.1,
+    intakeCoarseDensity: 0.5,
+    intakeEnd: 0.648,
+    intakeEndColor: '#8a300e',
+    intakeEntryFadeEnd: 0.228,
     intakeEntryFadeStart: 0,
     intakeFadeEnd: 1,
-    intakeFadeStart: 0.72,
-    intakeFineDensity: 0.2,
-    intakeGlow: '#ff4b35',
-    intakeGlowIntensity: 0.22,
-    intakeGradientBias: 1,
-    intakeHeightScale: 1.26,
-    intakeMidColor: '#e06052',
-    intakeMidPosition: 0.56,
-    intakeSpeed: 2.603,
+    intakeFadeStart: 0.831,
+    intakeFineDensity: 0.15,
+    intakeGlow: '#ff6a27',
+    intakeGlowIntensity: 0.296,
+    intakeGradientBias: 2.149,
+    intakeHeightScale: 1.08,
+    intakeMidColor: '#ff942f',
+    intakeMidPosition: 0.434,
+    intakeSpeed: 3,
     intakeStart: 0,
-    intakeStartColor: '#63a9ff',
-    intakeStreakStrength: 0.055,
-    intakeStrength: 1.502,
+    intakeStartColor: '#ffd36b',
+    intakeStreakStrength: 0.022,
+    intakeStrength: 0.9,
     renderOrder: 10,
     x: 0.75,
-    y: 0,
-    z: 0.02,
-    intakeEdgeColor: '#ff8fc5',
-    intakeEdgeTintStrength: 0.42,
+    y: -0.06,
+    z: -0.02,
   }
 
   const baseJetTailState: JetTailGuiState = {
     ...DEFAULT_JET_TAIL_GUI_STATE,
+    coreWidth: 0.12,
+    distortionStrength: 0.008,
     flowStrength: 2,
     glowBreath: 2,
-    height: 13.71,
-    nozzleBlendEnd: 0.226,
-    nozzleBlendStart: -0.061,
-    nozzleBridgeHeight: 0.083,
-    nozzleBridgeStrength: 0.621,
-    nozzleBridgeWidth: 0.067,
-    renderOrder: 11,
-    speed: 10,
-    tailPointedness: 1.3,
-    tailSharpness: 2.2,
-    tailSoftness: 1.75,
-    thrust: 0.976,
-    width: 14.82,
-    x: 7.35,
-    y: -0.1,
-    z: 0.02,
+    height: 8.2,
+    outerWidth: 0.19,
+    outletFadeStart: 0.78,
+    plumeLength: 2.92,
+    renderOrder: 0,
+    speed: 6.67,
+    tailSoftness: 0.98,
+    taperEnd: 1,
+    taperStart: 0.48,
+    thrust: 2,
+    turbulence: 0.36,
+    width: 12.35,
+    x: 5.975,
+    y: 0,
+    z: 0,
   }
 
   const baseTopColdFlowState: ChannelFlowState = {
@@ -312,6 +532,7 @@
         ? DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.coldBrightness
         : DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.warmBrightness,
     coreWidth: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.coreWidth,
+    filamentStrength: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.filamentStrength,
     flowBend: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.flowBend,
     flowSpeed: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.flowSpeed,
     glowColor:
@@ -341,6 +562,9 @@
         ? DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.coldOpacity
         : DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.warmOpacity,
     shimmer: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.shimmer,
+    volumeFlowScale: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.volumeFlowScale,
+    volumeStrength: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.volumeStrength,
+    volumeTextureStrength: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.volumeTextureStrength,
     wallSlowdown: DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.wallSlowdown,
   })
 
@@ -371,9 +595,47 @@
     ...persistedState?.gradientIntakeFlow,
   }
 
+  const storedJetTail = persistedState?.jetTail
+
   const jetTailState: JetTailGuiState = {
-    ...baseJetTailState,
-    ...persistedState?.jetTail,
+    coolingStrength: storedJetTail?.coolingStrength ?? baseJetTailState.coolingStrength,
+    coreBlendEnd: storedJetTail?.coreBlendEnd ?? baseJetTailState.coreBlendEnd,
+    coreBlendStart: storedJetTail?.coreBlendStart ?? baseJetTailState.coreBlendStart,
+    coreCoolColor: storedJetTail?.coreCoolColor ?? baseJetTailState.coreCoolColor,
+    coreHotColor: storedJetTail?.coreHotColor ?? baseJetTailState.coreHotColor,
+    coreIntensity: storedJetTail?.coreIntensity ?? baseJetTailState.coreIntensity,
+    coreWidth: storedJetTail?.coreWidth ?? baseJetTailState.coreWidth,
+    distortionStrength: storedJetTail?.distortionStrength ?? baseJetTailState.distortionStrength,
+    flowStrength: storedJetTail?.flowStrength ?? baseJetTailState.flowStrength,
+    glowBreath: storedJetTail?.glowBreath ?? baseJetTailState.glowBreath,
+    handoffEnd: storedJetTail?.handoffEnd ?? baseJetTailState.handoffEnd,
+    handoffStart: storedJetTail?.handoffStart ?? baseJetTailState.handoffStart,
+    height: storedJetTail?.height ?? baseJetTailState.height,
+    inletEnergy: storedJetTail?.inletEnergy ?? baseJetTailState.inletEnergy,
+    outerBlendEnd: storedJetTail?.outerBlendEnd ?? baseJetTailState.outerBlendEnd,
+    outerBlendStart: storedJetTail?.outerBlendStart ?? baseJetTailState.outerBlendStart,
+    outerCoolColor: storedJetTail?.outerCoolColor ?? baseJetTailState.outerCoolColor,
+    outerHotColor: storedJetTail?.outerHotColor ?? baseJetTailState.outerHotColor,
+    outerIntensity: storedJetTail?.outerIntensity ?? baseJetTailState.outerIntensity,
+    outerWidth: storedJetTail?.outerWidth ?? baseJetTailState.outerWidth,
+    outletFadeStart: storedJetTail?.outletFadeStart ?? baseJetTailState.outletFadeStart,
+    plumeLength: storedJetTail?.plumeLength ?? baseJetTailState.plumeLength,
+    renderOrder: storedJetTail?.renderOrder ?? baseJetTailState.renderOrder,
+    sourcePosition: storedJetTail?.sourcePosition ?? baseJetTailState.sourcePosition,
+    speed: storedJetTail?.speed ?? baseJetTailState.speed,
+    tailSoftness: storedJetTail?.tailSoftness ?? baseJetTailState.tailSoftness,
+    taperEnd: storedJetTail?.taperEnd ?? baseJetTailState.taperEnd,
+    taperStart: storedJetTail?.taperStart ?? baseJetTailState.taperStart,
+    temperatureFadeEnd:
+      storedJetTail?.temperatureFadeEnd ?? baseJetTailState.temperatureFadeEnd,
+    temperatureFadeStart:
+      storedJetTail?.temperatureFadeStart ?? baseJetTailState.temperatureFadeStart,
+    thrust: storedJetTail?.thrust ?? baseJetTailState.thrust,
+    turbulence: storedJetTail?.turbulence ?? baseJetTailState.turbulence,
+    width: storedJetTail?.width ?? baseJetTailState.width,
+    x: storedJetTail?.x ?? baseJetTailState.x,
+    y: storedJetTail?.y ?? baseJetTailState.y,
+    z: storedJetTail?.z ?? baseJetTailState.z,
   }
 
   const topColdFlowState: ChannelFlowState = {
@@ -412,47 +674,55 @@
 
   const baseColdFlowVisualDefaults: Partial<FlowVisualState> = {
     axialTextureFrequency: 20.02,
-    axialTextureStrength: 0.5,
+    axialTextureStrength: 0.38,
     baseColor: '#4f8fcd',
-    brightness: 1.462,
+    brightness: 1.04,
     coreWidth: 0.672,
+    filamentStrength: 0.38,
     flowBend: 0.1,
     flowSpeed: 4,
     glowColor: '#8fc8ff',
-    glowIntensity: 0.551,
-    glowWidth: 0.661,
+    glowIntensity: 0.27,
+    glowWidth: 0.9,
     highlightColor: '#c7e8ff',
-    layerStrength: 0.853,
-    layerThickness: 0.3,
+    layerStrength: 0.68,
+    layerThickness: 0.42,
     microScaleX: 40,
     microScaleY: 12,
     microSpeed: 4,
-    microTextureStrength: 0.5,
-    opacity: 0.822,
-    shimmer: 0.2,
-    wallSlowdown: 0.24,
+    microTextureStrength: 0.42,
+    opacity: 0.64,
+    shimmer: 0.12,
+    volumeFlowScale: 7.6,
+    volumeStrength: 0.72,
+    volumeTextureStrength: 0.82,
+    wallSlowdown: 0.38,
   }
 
   const baseHotFlowVisualDefaults: Partial<FlowVisualState> = {
     axialTextureFrequency: 30.21,
     axialTextureStrength: 0.5,
     baseColor: '#ff7b35',
-    brightness: 1.502,
-    coreWidth: 0.464,
+    brightness: 0.92,
+    coreWidth: 0.78,
+    filamentStrength: 0.24,
     flowBend: 0.168,
     flowSpeed: 4,
     glowColor: '#ff4b35',
-    glowIntensity: 0.26,
+    glowIntensity: 0.16,
     glowWidth: 0.914,
     highlightColor: '#ffd29a',
-    layerStrength: 0.95,
-    layerThickness: 0.3,
+    layerStrength: 0.58,
+    layerThickness: 0.48,
     microScaleX: 40,
     microScaleY: 12,
     microSpeed: 1.25,
     microTextureStrength: 0.265,
-    opacity: 0.986,
-    shimmer: 0.2,
+    opacity: 0.62,
+    shimmer: 0.06,
+    volumeFlowScale: 5.2,
+    volumeStrength: 0.42,
+    volumeTextureStrength: 0.52,
     wallSlowdown: 1,
   }
 
@@ -462,10 +732,32 @@
     ...persistedState?.coldFlow,
   }
 
+  const migratedHotFlowDefaults =
+    persistedState?.hotFlow?.filamentStrength === undefined
+      ? {
+          filamentStrength:
+            baseHotFlowVisualDefaults.filamentStrength ??
+            DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.filamentStrength,
+          volumeFlowScale:
+            baseHotFlowVisualDefaults.volumeFlowScale ??
+            DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.volumeFlowScale,
+          volumeStrength:
+            baseHotFlowVisualDefaults.volumeStrength ??
+            DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.volumeStrength,
+          volumeTextureStrength:
+            baseHotFlowVisualDefaults.volumeTextureStrength ??
+            DEFAULT_SVG_INTERNAL_FLOW_OPTIONS.volumeTextureStrength,
+        } satisfies Pick<
+          FlowVisualState,
+          'filamentStrength' | 'volumeFlowScale' | 'volumeStrength' | 'volumeTextureStrength'
+        >
+      : {}
+
   const hotFlowVisualState: FlowVisualState = {
     ...createBaseFlowVisualState(hotFlowState, 'warm'),
     ...baseHotFlowVisualDefaults,
     ...persistedState?.hotFlow,
+    ...migratedHotFlowDefaults,
   }
 
   const applyColdFlowState = () => {
@@ -486,6 +778,7 @@
       coldHighlight: coldFlowVisualState.highlightColor,
       coldOpacity: coldFlowVisualState.opacity,
       coreWidth: coldFlowVisualState.coreWidth,
+      filamentStrength: coldFlowVisualState.filamentStrength,
       flowBend: coldFlowVisualState.flowBend,
       flowSpeed: coldFlowVisualState.flowSpeed,
       layerStrength: coldFlowVisualState.layerStrength,
@@ -495,6 +788,9 @@
       microSpeed: coldFlowVisualState.microSpeed,
       microTextureStrength: coldFlowVisualState.microTextureStrength,
       shimmer: coldFlowVisualState.shimmer,
+      volumeFlowScale: coldFlowVisualState.volumeFlowScale,
+      volumeStrength: coldFlowVisualState.volumeStrength,
+      volumeTextureStrength: coldFlowVisualState.volumeTextureStrength,
       wallSlowdown: coldFlowVisualState.wallSlowdown,
       x: topColdFlowState.x,
       y: topColdFlowState.y,
@@ -511,6 +807,7 @@
       coldHighlight: coldFlowVisualState.highlightColor,
       coldOpacity: coldFlowVisualState.opacity,
       coreWidth: coldFlowVisualState.coreWidth,
+      filamentStrength: coldFlowVisualState.filamentStrength,
       flowBend: coldFlowVisualState.flowBend,
       flowSpeed: coldFlowVisualState.flowSpeed,
       layerStrength: coldFlowVisualState.layerStrength,
@@ -520,6 +817,9 @@
       microSpeed: coldFlowVisualState.microSpeed,
       microTextureStrength: coldFlowVisualState.microTextureStrength,
       shimmer: coldFlowVisualState.shimmer,
+      volumeFlowScale: coldFlowVisualState.volumeFlowScale,
+      volumeStrength: coldFlowVisualState.volumeStrength,
+      volumeTextureStrength: coldFlowVisualState.volumeTextureStrength,
       wallSlowdown: coldFlowVisualState.wallSlowdown,
       x: bottomColdFlowState.x,
       y: bottomColdFlowState.y,
@@ -542,11 +842,15 @@
       layerStrength: hotFlowVisualState.layerStrength,
       layerThickness: hotFlowVisualState.layerThickness,
       coreWidth: hotFlowVisualState.coreWidth,
+      filamentStrength: hotFlowVisualState.filamentStrength,
       microScaleX: hotFlowVisualState.microScaleX,
       microScaleY: hotFlowVisualState.microScaleY,
       microSpeed: hotFlowVisualState.microSpeed,
       microTextureStrength: hotFlowVisualState.microTextureStrength,
       shimmer: hotFlowVisualState.shimmer,
+      volumeFlowScale: hotFlowVisualState.volumeFlowScale,
+      volumeStrength: hotFlowVisualState.volumeStrength,
+      volumeTextureStrength: hotFlowVisualState.volumeTextureStrength,
       wallSlowdown: hotFlowVisualState.wallSlowdown,
       warmBase: hotFlowVisualState.baseColor,
       warmBrightness: hotFlowVisualState.brightness,
@@ -567,11 +871,15 @@
       layerStrength: hotFlowVisualState.layerStrength,
       layerThickness: hotFlowVisualState.layerThickness,
       coreWidth: hotFlowVisualState.coreWidth,
+      filamentStrength: hotFlowVisualState.filamentStrength,
       microScaleX: hotFlowVisualState.microScaleX,
       microScaleY: hotFlowVisualState.microScaleY,
       microSpeed: hotFlowVisualState.microSpeed,
       microTextureStrength: hotFlowVisualState.microTextureStrength,
       shimmer: hotFlowVisualState.shimmer,
+      volumeFlowScale: hotFlowVisualState.volumeFlowScale,
+      volumeStrength: hotFlowVisualState.volumeStrength,
+      volumeTextureStrength: hotFlowVisualState.volumeTextureStrength,
       wallSlowdown: hotFlowVisualState.wallSlowdown,
       warmBase: hotFlowVisualState.baseColor,
       warmBrightness: hotFlowVisualState.brightness,
@@ -648,6 +956,14 @@
         .add(state, 'microTextureStrength', 0, 0.5, 0.001)
         .name('微纹理强度')
         .onChange(onChange)
+      textureFolder
+        .add(state, 'volumeFlowScale', 1, 20, 0.01)
+        .name('空气流动尺度')
+        .onChange(onChange)
+      textureFolder
+        .add(state, 'volumeTextureStrength', 0, 1.5, 0.001)
+        .name('空气纹理')
+        .onChange(onChange)
       textureFolder.add(state, 'shimmer', 0, 0.2, 0.001).name('闪烁').onChange(onChange)
       textureFolder.close()
 
@@ -663,6 +979,14 @@
       densityFolder
         .add(state, 'coreWidth', 0.4, 2.5, 0.001)
         .name('内芯宽度')
+        .onChange(onChange)
+      densityFolder
+        .add(state, 'filamentStrength', 0, 1.5, 0.001)
+        .name('线状高光')
+        .onChange(onChange)
+      densityFolder
+        .add(state, 'volumeStrength', 0, 1.5, 0.001)
+        .name('空气填充')
         .onChange(onChange)
       densityFolder.add(state, 'opacity', 0, 2, 0.001).name('不透明度').onChange(onChange)
       densityFolder.close()
@@ -764,6 +1088,8 @@
       worldUnitsPerViewboxX: ENGINE_WORLD_UNITS_PER_SOURCE_UNIT,
       worldUnitsPerViewboxY: ENGINE_WORLD_UNITS_PER_SOURCE_UNIT,
     })
+    thermalBridge = createThermalBridge(ctx)
+    exhaustBridge = createExhaustBridge(ctx)
     topColdFlow = createSvgInternalFlow(ctx.scene, {
       ...DEFAULT_SVG_INTERNAL_FLOW_OPTIONS,
       coldBottomLowerSelector: NO_SELECTOR,
@@ -838,9 +1164,7 @@
     })
     jetTail = createJetTail(ctx.scene, jetTailState)
 
-    ctx.camera.position.set(0, 0, 10)
-    ctx.controls?.target.set(0, 0, 0)
-    ctx.controls?.update()
+    ctx.camera.position.set(0, 0, 6.5)
 
     applySvgIntakeFlowGuiState(intakeFlow, intakeState)
     applySvgGradientIntakeFlowGuiState(gradientIntakeFlow, gradientIntakeState)
@@ -856,6 +1180,8 @@
       topColdFlow?.destroy()
       topHotFlow?.destroy()
       bottomHotFlow?.destroy()
+      thermalBridge?.destroy()
+      exhaustBridge?.destroy()
       jetTail?.destroy()
       svgPlane = undefined
       bottomColdFlow = undefined
@@ -864,6 +1190,8 @@
       topColdFlow = undefined
       topHotFlow = undefined
       bottomHotFlow = undefined
+      thermalBridge = undefined
+      exhaustBridge = undefined
       jetTail = undefined
     }
   }
@@ -881,7 +1209,7 @@
 </script>
 
 <div class="demo-shell">
-  <BaseNodeScene {setup} {onFrame} enableOrbitControls />
+  <BaseNodeScene {setup} {onFrame} cameraPosition={[0, 0, 6.5]} />
 </div>
 
 <style>

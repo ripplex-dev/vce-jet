@@ -30,6 +30,8 @@ export function createSvgPlane(
     transparent,
   });
   const mesh = new ctx.THREE.Mesh(geometry, material);
+  // Avoid rendering the untextured material while the SVG texture is loading.
+  mesh.visible = false;
 
   ctx.scene.add(mesh);
 
@@ -53,6 +55,7 @@ export function createSvgPlane(
       material.map = texture;
       material.transparent = true;
       material.needsUpdate = true;
+      mesh.visible = true;
     },
     undefined,
     (error: unknown) => {

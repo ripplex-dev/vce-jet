@@ -39,10 +39,14 @@ export type SvgInternalFlowOptions = {
   coldTopLowerSelector: string
   coldTopUpperSelector: string
   coreWidth: number
+  edgeFadeStart: number
   flowBend: number
   flowSpeed: number
   height: number
+  filamentStrength: number
   layerStrength: number
+  tailFadeEnd: number
+  tailFadeStart: number
   layerThickness: number
   microScaleX: number
   microScaleY: number
@@ -67,6 +71,9 @@ export type SvgInternalFlowOptions = {
   warmOpacity: number
   warmTopLowerSelector: string
   warmTopUpperSelector: string
+  volumeFlowScale: number
+  volumeStrength: number
+  volumeTextureStrength: number
   width: number
   worldUnitsPerViewboxX?: number
   worldUnitsPerViewboxY?: number
@@ -97,10 +104,14 @@ export const DEFAULT_SVG_INTERNAL_FLOW_OPTIONS: SvgInternalFlowOptions = {
   coldTopLowerSelector: '#cold_top_lower',
   coldTopUpperSelector: '#cold_top_upper',
   coreWidth: 1.0,
+  edgeFadeStart: 0.15,
   flowBend: 0.1,
   flowSpeed: 0.78,
   height: 4.0,
+  filamentStrength: 1.0,
   layerStrength: 0.95,
+  tailFadeEnd: 1.0,
+  tailFadeStart: 0.72,
   layerThickness: 0.3,
   microScaleX: 18.0,
   microScaleY: 4.2,
@@ -125,6 +136,9 @@ export const DEFAULT_SVG_INTERNAL_FLOW_OPTIONS: SvgInternalFlowOptions = {
   warmOpacity: 0.95,
   warmTopLowerSelector: '#warm_top_lower',
   warmTopUpperSelector: '#warm_top_upper',
+  volumeFlowScale: 6.0,
+  volumeStrength: 0.0,
+  volumeTextureStrength: 0.45,
   width: 8.0,
   worldUnitsPerViewboxX: undefined,
   worldUnitsPerViewboxY: undefined,
@@ -182,14 +196,18 @@ function samplePathToArray(
     yValues[i] = THREE.MathUtils.lerp(left.y, right.y, mixAmount)
   }
 
+  const SMOOTH_SIGMA = 5.0
+  const SMOOTH_RADIUS = Math.ceil(3 * SMOOTH_SIGMA) // 15 samples
   for (let i = 0; i < SAMPLE_COUNT; i += 1) {
-    const prev2 = yValues[Math.max(0, i - 2)]
-    const prev1 = yValues[Math.max(0, i - 1)]
-    const current = yValues[i]
-    const next1 = yValues[Math.min(SAMPLE_COUNT - 1, i + 1)]
-    const next2 = yValues[Math.min(SAMPLE_COUNT - 1, i + 2)]
-    smoothedYValues[i] =
-      (prev2 * 1 + prev1 * 2 + current * 3 + next1 * 2 + next2 * 1) / 9
+    let weightSum = 0
+    let valueSum = 0
+    for (let k = -SMOOTH_RADIUS; k <= SMOOTH_RADIUS; k += 1) {
+      const j = Math.max(0, Math.min(SAMPLE_COUNT - 1, i + k))
+      const w = Math.exp(-(k * k) / (2 * SMOOTH_SIGMA * SMOOTH_SIGMA))
+      valueSum += yValues[j] * w
+      weightSum += w
+    }
+    smoothedYValues[i] = valueSum / weightSum
   }
 
   for (let i = 0; i < SAMPLE_COUNT; i += 1) {
@@ -462,12 +480,16 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uWallSlowdown;
   uniform float uFlowBend;
   uniform float uCoreWidth;
+  uniform float uFilamentStrength;
   uniform float uLayerStrength;
   uniform float uLayerThickness;
   uniform float uMicroTextureStrength;
   uniform float uMicroScaleX;
   uniform float uMicroScaleY;
   uniform float uShimmer;
+  uniform float uVolumeFlowScale;
+  uniform float uVolumeStrength;
+  uniform float uVolumeTextureStrength;
 
   uniform float uColdOpacity;
   uniform float uColdBrightness;
@@ -485,6 +507,10 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uWarmGlow;
   uniform float uWarmGlowIntensity;
   uniform float uWarmGlowWidth;
+
+  uniform float uEdgeFadeStart;
+  uniform float uTailFadeEnd;
+  uniform float uTailFadeStart;
 
   float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -582,7 +608,10 @@ const FRAGMENT_SHADER = /* glsl */ `
     float width = g.y;
     float localY = uv.y - center;
     float nY = abs(localY) / max(width, 0.001);
-    float mask = (1.0 - smoothstep(0.58, 1.0, nY)) * rangeGate(uv.x, 0.0, 1.0, 0.035);
+    float tailFade = 1.0 - smoothstep(uTailFadeStart, uTailFadeEnd, uv.x);
+    float thermalIgnition = mix(1.0, smoothstep(0.43, 0.52, uv.x), isWarm);
+    float axialMask = rangeGate(uv.x, 0.0, 1.0, 0.035) * tailFade * thermalIgnition;
+    float mask = (1.0 - smoothstep(uEdgeFadeStart, 1.0, nY)) * axialMask;
     float slope = (pathSlope(upperRow, uv.x) + pathSlope(lowerRow, uv.x)) * 0.5;
     float wall = smoothstep(0.45, 1.0, nY);
     float wallSpeed = mix(1.0, 1.0 - uWallSlowdown, wall);
@@ -592,9 +621,31 @@ const FRAGMENT_SHADER = /* glsl */ `
     float motion = movingBrightness(along, across, t * wallSpeed, phaseOffset + isWarm * 2.3);
     float micro = microTexture(along, across, t * wallSpeed, phaseOffset + isWarm * 4.1);
     float shimmerV = 1.0 + sin(along * 26.0 - t * 4.0 + phaseOffset) * uShimmer * exp(-nY * nY * 1.6);
-    float body = mask * profile * motion * micro * shimmerV * uLayerStrength;
-    float highlight = mask * smoothstep(0.62, 1.08, profile) * exp(-nY * nY * 1.7) * (0.80 + micro * 0.20) * uLayerStrength;
-    float edge = mask * smoothstep(0.72, 1.02, nY) * (1.0 - smoothstep(1.0, 1.24, nY)) * uLayerStrength;
+    float volumeNoise = fbm(
+      vec2(
+        along * uVolumeFlowScale - t * uFlowSpeed * 0.42 + phaseOffset * 0.63,
+        across * 1.42 + phaseOffset
+      )
+    );
+    float volumeRipple = sin(
+      along * uVolumeFlowScale * 1.8 -
+      t * uFlowSpeed * 1.12 +
+      volumeNoise * 2.4 +
+      across * 1.1
+    );
+    float volumeMotion =
+      1.0 +
+      (volumeNoise - 0.5) * uVolumeTextureStrength +
+      volumeRipple * uVolumeTextureStrength * 0.1;
+    float volumeMask = (1.0 - smoothstep(0.70, 1.05, nY)) * axialMask;
+    float volume = volumeMask *
+      (0.58 + exp(-nY * nY * 1.15) * 0.42) *
+      volumeMotion *
+      uVolumeStrength;
+    float body = mask * profile * motion * micro * shimmerV * uLayerStrength * uFilamentStrength;
+    float core = mask * exp(-nY * nY * 13.0) * (0.82 + motion * 0.12 + micro * 0.06) * uLayerStrength * uFilamentStrength;
+    float highlight = mask * smoothstep(0.62, 1.08, profile) * exp(-nY * nY * 1.7) * (0.80 + micro * 0.20) * uLayerStrength * uFilamentStrength;
+    float edge = mask * smoothstep(0.72, 1.02, nY) * (1.0 - smoothstep(1.0, 1.24, nY)) * uLayerStrength * uFilamentStrength;
     float glowWidth = mix(uColdGlowWidth, uWarmGlowWidth, isWarm);
     float glowIntensity = mix(uColdGlowIntensity, uWarmGlowIntensity, isWarm);
     vec3 baseColor = mix(uColdBase, uWarmBase, isWarm);
@@ -603,12 +654,14 @@ const FRAGMENT_SHADER = /* glsl */ `
     float brightness = mix(uColdBrightness, uWarmBrightness, isWarm);
     float opacity = mix(uColdOpacity, uWarmOpacity, isWarm);
     float haloNY = abs(localY) / max(width * glowWidth, 0.001);
-    float halo = (1.0 - smoothstep(0.62, 1.0, haloNY)) * rangeGate(uv.x, 0.0, 1.0, 0.035) * uLayerStrength;
+    float halo = (1.0 - smoothstep(0.62, 1.0, haloNY)) * rangeGate(uv.x, 0.0, 1.0, 0.035) * tailFade * thermalIgnition * uLayerStrength;
 
     vec3 col = vec3(0.0);
+    col += mix(baseColor, glowColor, 0.22) * volume * brightness;
     col += glowColor * halo * glowIntensity * brightness;
     col += baseColor * body * 0.32 * brightness;
-    col += highlightColor * highlight * 0.20 * brightness;
+    col += highlightColor * highlight * 0.18 * brightness;
+    col += highlightColor * core * mix(0.30, 0.38, isWarm) * brightness;
     col += glowColor * edge * 0.07 * brightness;
     return col * opacity;
   }
@@ -655,6 +708,8 @@ export function createSvgInternalFlow(
     uColdHighlight: { value: new THREE.Color(currentOptions.coldHighlight) },
     uColdOpacity: { value: currentOptions.coldOpacity },
     uCoreWidth: { value: currentOptions.coreWidth },
+    uEdgeFadeStart: { value: currentOptions.edgeFadeStart },
+    uFilamentStrength: { value: currentOptions.filamentStrength },
     uFlowBend: { value: currentOptions.flowBend },
     uFlowSpeed: { value: currentOptions.flowSpeed },
     uLayerStrength: { value: currentOptions.layerStrength },
@@ -665,7 +720,12 @@ export function createSvgInternalFlow(
     uMicroTextureStrength: { value: currentOptions.microTextureStrength },
     uPathTex: { value: pathTexture },
     uShimmer: { value: currentOptions.shimmer },
+    uTailFadeEnd: { value: currentOptions.tailFadeEnd },
+    uTailFadeStart: { value: currentOptions.tailFadeStart },
     uTime: { value: 0 },
+    uVolumeFlowScale: { value: currentOptions.volumeFlowScale },
+    uVolumeStrength: { value: currentOptions.volumeStrength },
+    uVolumeTextureStrength: { value: currentOptions.volumeTextureStrength },
     uWallSlowdown: { value: currentOptions.wallSlowdown },
     uWarmBase: { value: new THREE.Color(currentOptions.warmBase) },
     uWarmBrightness: { value: currentOptions.warmBrightness },
@@ -811,9 +871,17 @@ export function createSvgInternalFlow(
       currentOptions.flowBend = options.flowBend
       uniforms.uFlowBend.value = options.flowBend
     }
+    if (options.filamentStrength !== undefined) {
+      currentOptions.filamentStrength = options.filamentStrength
+      uniforms.uFilamentStrength.value = options.filamentStrength
+    }
     if (options.coreWidth !== undefined) {
       currentOptions.coreWidth = options.coreWidth
       uniforms.uCoreWidth.value = options.coreWidth
+    }
+    if (options.edgeFadeStart !== undefined) {
+      currentOptions.edgeFadeStart = options.edgeFadeStart
+      uniforms.uEdgeFadeStart.value = options.edgeFadeStart
     }
     if (options.layerStrength !== undefined) {
       currentOptions.layerStrength = options.layerStrength
@@ -838,6 +906,26 @@ export function createSvgInternalFlow(
     if (options.shimmer !== undefined) {
       currentOptions.shimmer = options.shimmer
       uniforms.uShimmer.value = options.shimmer
+    }
+    if (options.tailFadeEnd !== undefined) {
+      currentOptions.tailFadeEnd = options.tailFadeEnd
+      uniforms.uTailFadeEnd.value = options.tailFadeEnd
+    }
+    if (options.tailFadeStart !== undefined) {
+      currentOptions.tailFadeStart = options.tailFadeStart
+      uniforms.uTailFadeStart.value = options.tailFadeStart
+    }
+    if (options.volumeFlowScale !== undefined) {
+      currentOptions.volumeFlowScale = options.volumeFlowScale
+      uniforms.uVolumeFlowScale.value = options.volumeFlowScale
+    }
+    if (options.volumeStrength !== undefined) {
+      currentOptions.volumeStrength = options.volumeStrength
+      uniforms.uVolumeStrength.value = options.volumeStrength
+    }
+    if (options.volumeTextureStrength !== undefined) {
+      currentOptions.volumeTextureStrength = options.volumeTextureStrength
+      uniforms.uVolumeTextureStrength.value = options.volumeTextureStrength
     }
 
     if (options.coldOpacity !== undefined) {
